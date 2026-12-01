@@ -25,6 +25,8 @@ export const DEFAULT_CATEGORIES: Record<string, string[]> = {
   Hospitality: ['Hotel', 'Resort', 'Restaurant', 'Houseboat'],
   Government: ['Panchayat', 'Municipality', 'Police'],
   'Events & Sports': ['Event Organiser', 'Sports Club'],
+  // Any kind of customer: tag contacts with this to send them the general (non-industry) campaign
+  'Generic Clients': [],
 };
 
 export const uniq = (xs: (string | null | undefined)[]) => [...new Set(xs.map((x) => (x || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
