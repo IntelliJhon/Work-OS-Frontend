@@ -50,6 +50,7 @@ import {
   Bot,
   Target,
   Megaphone,
+  MessageSquareText,
   Receipt
 } from 'lucide-react';
 
@@ -202,6 +203,7 @@ export const DashboardLayout: React.FC = () => {
     { name: 'Leads', path: '/leads', icon: Target, anyPermission: [PERMISSIONS.LEAD_READ, PERMISSIONS.LEAD_MANAGE], section: 'leads' as Section },
     { name: 'Campaigns', path: '/campaigns', icon: Megaphone, anyPermission: [PERMISSIONS.LEAD_READ, PERMISSIONS.LEAD_MANAGE], section: 'leads' as Section },
     { name: 'Onboarded Clients', path: '/onboarded-clients', icon: Users },
+    { name: 'DirectSMS', path: '/directsms', icon: MessageSquareText, anyPermission: [PERMISSIONS.CLIENT_READ, PERMISSIONS.CLIENT_MANAGE], section: 'clients' as Section },
     { name: 'Billing', path: '/billing', icon: Receipt, permission: PERMISSIONS.BILLING_MANAGE },
     { name: 'Alerts Center', path: '/notifications', icon: Bell },
     { name: 'Tasks', path: '/dashboard/tasks', icon: CheckSquare, permission: PERMISSIONS.TASK_READ, section: 'tasks' as Section },
@@ -217,7 +219,7 @@ export const DashboardLayout: React.FC = () => {
   ];
 
   const filteredItems = navItems.filter((item) => {
-    if ((item.name === 'Complaints' || item.name === 'Onboarded Clients' || item.name === 'Billing') && !showCompanyTools) {
+    if ((item.name === 'Complaints' || item.name === 'Onboarded Clients' || item.name === 'Billing' || item.name === 'DirectSMS') && !showCompanyTools) {
       return false;
     }
     if ('section' in item && item.section && !isOn(item.section)) {
