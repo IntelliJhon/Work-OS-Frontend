@@ -203,7 +203,7 @@ export const DashboardLayout: React.FC = () => {
     { name: 'Leads', path: '/leads', icon: Target, anyPermission: [PERMISSIONS.LEAD_READ, PERMISSIONS.LEAD_MANAGE], section: 'leads' as Section },
     { name: 'Campaigns', path: '/campaigns', icon: Megaphone, anyPermission: [PERMISSIONS.LEAD_READ, PERMISSIONS.LEAD_MANAGE], section: 'leads' as Section },
     { name: 'Onboarded Clients', path: '/onboarded-clients', icon: Users },
-    { name: 'DirectSMS', path: '/directsms', icon: MessageSquareText, anyPermission: [PERMISSIONS.CLIENT_READ, PERMISSIONS.CLIENT_MANAGE], section: 'clients' as Section },
+    { name: 'DirectSMS', path: '/directsms', icon: MessageSquareText, anyPermission: [PERMISSIONS.CLIENT_READ, PERMISSIONS.CLIENT_MANAGE] },
     { name: 'Billing', path: '/billing', icon: Receipt, permission: PERMISSIONS.BILLING_MANAGE },
     { name: 'Alerts Center', path: '/notifications', icon: Bell },
     { name: 'Tasks', path: '/dashboard/tasks', icon: CheckSquare, permission: PERMISSIONS.TASK_READ, section: 'tasks' as Section },

@@ -36,7 +36,6 @@ export const SECTION_PATHS: [string, Section][] = [
   ['/clients', 'clients'],
   ['/leads', 'leads'],
   ['/campaigns', 'leads'],
-  ['/directsms', 'clients'],
 ];
 
 export const sectionOfPath = (path: string): Section | null =>
