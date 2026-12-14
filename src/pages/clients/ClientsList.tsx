@@ -13,6 +13,7 @@ import { Navigate } from 'react-router-dom';
 import WalletTopUpModal, { type TopUpTarget } from './WalletTopUpModal';
 import RechargeHistoryModal from './RechargeHistoryModal';
 import TaskBalanceCell from './TaskBalanceCell';
+import FacebookDetailsModal from './FacebookDetailsModal';
 import { CategoryFilterBar, CategoryLine, ClientCategoryFields } from './ClientCategory';
 import {
   NO_CATEGORY_FILTER, categoryPayload, matchesCategoryFilter, useCategorySuggestions, type CategoryFilter, type ClientCategory,
@@ -116,6 +117,7 @@ export const ClientsList: React.FC = () => {
   const [onboardingCatFilter, setOnboardingCatFilter] = useState<CategoryFilter>(NO_CATEGORY_FILTER);
   const [enquiryCatFilter, setEnquiryCatFilter] = useState<CategoryFilter>(NO_CATEGORY_FILTER);
   const [editingOnboardedClient, setEditingOnboardedClient] = useState<ClientUser | null>(null);
+  const [facebookClient, setFacebookClient] = useState<{ id: string; name: string; details: string } | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [editingOnboardingClient, setEditingOnboardingClient] = useState<OnboardingClient | null>(null);
 
@@ -1030,6 +1032,7 @@ export const ClientsList: React.FC = () => {
                     <th className="px-5 py-3.5 text-[10px] font-black uppercase text-slate-500 dark:text-zinc-400 tracking-wider text-right" title="WAAU automation tasks left of the tasks allotted (read daily)">Automation tasks</th>
                     <th className="px-5 py-3.5 text-[10px] font-black uppercase text-slate-500 dark:text-zinc-400 tracking-wider text-center">Status</th>
                     <th className="px-5 py-3.5 text-[10px] font-black uppercase text-slate-500 dark:text-zinc-400 tracking-wider text-center">Docs</th>
+                    <th className="px-5 py-3.5 text-[10px] font-black uppercase text-slate-500 dark:text-zinc-400 tracking-wider">Facebook Account Details</th>
                     <th className="px-5 py-3.5 text-[10px] font-black uppercase text-slate-500 dark:text-zinc-400 tracking-wider">Important Remark</th>
                     <th className="px-5 py-3.5 text-[10px] font-black uppercase text-slate-500 dark:text-zinc-400 tracking-wider text-right">Actions</th>
                   </tr>
@@ -1220,6 +1223,25 @@ export const ClientsList: React.FC = () => {
                             <Paperclip className="w-3.5 h-3.5 text-purple-500" />
                             <span>{docCount}</span>
                           </button>
+                        </td>
+
+                        <td className="px-5 py-4 align-middle">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs text-slate-700 dark:text-zinc-300 font-medium truncate max-w-[14rem] whitespace-nowrap" title={client.facebookDetails || ''}>
+                              {client.facebookDetails
+                                ? client.facebookDetails.split('\n')[0]
+                                : <span className="text-slate-400 italic text-[11px]">Not added</span>}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setFacebookClient({ id: client.id, name: fullName, details: client.facebookDetails || '' })}
+                              className="p-1 text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-slate-100 dark:hover:bg-zinc-800 rounded transition cursor-pointer shrink-0"
+                              title={client.facebookDetails ? 'View / edit Facebook account details' : 'Add Facebook account details'}
+                              aria-label={`Facebook account details of ${fullName}`}
+                            >
+                              <Edit2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </td>
 
                         <td className="px-5 py-4 align-middle">
@@ -1845,6 +1867,20 @@ export const ClientsList: React.FC = () => {
           clientEmail={activeDocsClient.email}
           anchorRect={activeDocsClient.anchorRect}
           onClose={() => setActiveDocsClient(null)}
+        />
+      )}
+
+      {facebookClient && (
+        <FacebookDetailsModal
+          clientId={facebookClient.id}
+          clientName={facebookClient.name}
+          initial={facebookClient.details}
+          onClose={() => setFacebookClient(null)}
+          onSaved={(clientId, details) => {
+            queryClient.setQueryData(['clients-list'], (old: any) =>
+              old?.users ? { ...old, users: old.users.map((u: ClientUser) => (u.id === clientId ? { ...u, facebookDetails: details } : u)) } : old);
+            setFacebookClient(null);
+          }}
         />
       )}
 

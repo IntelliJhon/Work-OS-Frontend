@@ -54,6 +54,7 @@ export interface ClientUser {
   comment?: string;
   commentAuthor?: string | null;
   commentUpdatedAt?: string | null;
+  facebookDetails?: string;
   documents?: ClientDocument[];
   documentsCount?: number;
 }
@@ -269,6 +270,9 @@ export const clientsApi = {
     const { data } = await apiClient.post<SaveCommentResponse>(`/clients/${clientId}/comments`, { comment });
     return data;
   },
+
+  saveFacebookDetails: async (clientId: string, facebookDetails: string) =>
+    (await apiClient.post<{ success: boolean; facebookDetails: string }>(`/clients/${clientId}/facebook`, { facebookDetails })).data,
 
   getClientDocuments: async (clientId: string): Promise<{ success: boolean; data: ClientDocument[] }> => {
     const { data } = await apiClient.get<{ success: boolean; data: ClientDocument[] }>(`/clients/${clientId}/documents`);
