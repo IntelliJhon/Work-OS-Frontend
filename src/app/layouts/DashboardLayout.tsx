@@ -51,6 +51,7 @@ import {
   Target,
   Megaphone,
   MessageSquareText,
+  Sparkles,
   Receipt
 } from 'lucide-react';
 
@@ -189,13 +190,16 @@ export const DashboardLayout: React.FC = () => {
   // (the API enforces it too). Every workspace has the Clients section, shown by section switch and role.
   const showCompanyTools = isLeadsndealsTenant(user?.tenantId);
 
-  const { can } = usePermissions();
+  const { can, role } = usePermissions();
+  // The Agent reads the whole database: Admins only
+  const isAdmin = /admin|owner/i.test(role || '');
   const { data: platformMe } = useQuery({ queryKey: ['platform', 'me'], queryFn: platformApi.me, staleTime: 300000 });
   // Sections the workspace has (switched by a platform admin); roles still decide who sees them
   const { isOn, loaded: sectionsLoaded } = useSections();
 
   const navItems = [
     { name: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
+    { name: 'Agent', path: '/agent', icon: Sparkles },
     { name: 'Projects', path: '/projects', icon: FolderKanban, permission: PERMISSIONS.PROJECT_READ, section: 'projects' as Section },
     { name: 'Employees', path: '/employees', icon: UserCheck },
     { name: 'Complaints', path: '/complaints', icon: MessageSquareWarning },
@@ -219,7 +223,10 @@ export const DashboardLayout: React.FC = () => {
   ];
 
   const filteredItems = navItems.filter((item) => {
-    if ((item.name === 'Complaints' || item.name === 'Onboarded Clients' || item.name === 'Billing' || item.name === 'DirectSMS') && !showCompanyTools) {
+    if ((item.name === 'Complaints' || item.name === 'Onboarded Clients' || item.name === 'Billing' || item.name === 'DirectSMS' || item.name === 'Agent') && !showCompanyTools) {
+      return false;
+    }
+    if (item.name === 'Agent' && !isAdmin) {
       return false;
     }
     if ('section' in item && item.section && !isOn(item.section)) {
