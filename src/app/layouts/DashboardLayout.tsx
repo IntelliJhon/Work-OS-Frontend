@@ -51,7 +51,7 @@ import {
   Target,
   Megaphone,
   MessageSquareText,
-  Sparkles,
+  BotMessageSquare,
   Receipt
 } from 'lucide-react';
 
@@ -199,7 +199,7 @@ export const DashboardLayout: React.FC = () => {
 
   const navItems = [
     { name: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
-    { name: 'Agent', path: '/agent', icon: Sparkles },
+    { name: 'Agent', path: '/agent', icon: BotMessageSquare },
     { name: 'Projects', path: '/projects', icon: FolderKanban, permission: PERMISSIONS.PROJECT_READ, section: 'projects' as Section },
     { name: 'Employees', path: '/employees', icon: UserCheck },
     { name: 'Complaints', path: '/complaints', icon: MessageSquareWarning },

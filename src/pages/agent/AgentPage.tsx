@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bot, Brain, Download, FileText, Loader2, MessageSquarePlus, Save, Send, Trash2, Upload } from 'lucide-react';
+import { Bot, Brain, Download, FileText, Loader2, MessageSquarePlus, Paperclip, Save, Send, Trash2, Upload, X } from 'lucide-react';
+import * as XLSX from 'xlsx';
 import { useToast } from '../../components/ui/Toast';
 import { useConfirm } from '../../components/ui/ConfirmDialog';
 import { agentApi, rupees, type AgentChat, type CompanyProfile } from '../../services/api/agent';
@@ -19,6 +20,14 @@ const bold = (text: string) => text.split(/(\*\*[^*]+\*\*)/g).map((part, i) =>
   part.startsWith('**') && part.endsWith('**') ? <strong key={i}>{part.slice(2, -2)}</strong> : <React.Fragment key={i}>{part}</React.Fragment>);
 
 type Tab = 'chat' | 'proposals' | 'memory';
+const SHEET_TYPES = /\.(xlsx|xls|xlsm|csv|ods)$/i;
+const DIRECT_TYPES = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'image/gif'];
+/** A spreadsheet as CSV text, one entry per sheet (read here, so the server needs no Excel library) */
+const readSheet = async (file: File) => {
+  const wb = XLSX.read(await file.arrayBuffer());
+  return wb.SheetNames.map((n) => ({ name: wb.SheetNames.length > 1 ? `${file.name} – ${n}` : file.name, text: XLSX.utils.sheet_to_csv(wb.Sheets[n], { blankrows: false }) }))
+    .filter((sh) => sh.text.trim());
+};
 const EXAMPLES = [
   'How many leads did we get this month, by source?',
   'Who was late or absent this week?',
@@ -34,20 +43,26 @@ const ChatTab: React.FC<{ onOpenProposal: (id: string) => void }> = ({ onOpenPro
   const [chatId, setChatId] = useState<string | null>(null);
   const [text, setText] = useState('');
   const [pending, setPending] = useState<string | null>(null);
+  const [attached, setAttached] = useState<File[]>([]);
+  const fileRef = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const { data: list } = useQuery({ queryKey: ['agent', 'chats'], queryFn: agentApi.conversations });
   const { data: chat } = useQuery({ queryKey: ['agent', 'chat', chatId], queryFn: () => agentApi.conversation(chatId!), enabled: !!chatId });
 
   const send = useMutation({
-    mutationFn: (msg: string) => agentApi.send(msg, chatId ?? undefined),
-    onMutate: (msg) => { setPending(msg); setText(''); },
+    mutationFn: async ({ msg, files }: { msg: string; files: File[] }) => {
+      const direct = files.filter((f) => !SHEET_TYPES.test(f.name));
+      const sheets = (await Promise.all(files.filter((f) => SHEET_TYPES.test(f.name)).map(readSheet))).flat();
+      return agentApi.send(msg, chatId ?? undefined, direct, sheets);
+    },
+    onMutate: ({ msg, files }) => { setPending([msg, ...files.map((f) => `📎 ${f.name}`)].filter(Boolean).join('\n')); setText(''); setAttached([]); },
     onSuccess: (c: AgentChat) => {
       queryClient.setQueryData(['agent', 'chat', c.id], c);
       setChatId(c.id);
       queryClient.invalidateQueries({ queryKey: ['agent', 'chats'] });
       queryClient.invalidateQueries({ queryKey: ['agent', 'proposals'] });
     },
-    onError: (err, msg) => { setText(msg); toast.error(apiError(err, 'The Agent could not answer.'), 'Agent'); },
+    onError: (err, { msg, files }) => { setText(msg); setAttached(files); toast.error(apiError(err, 'The Agent could not answer.'), 'Agent'); },
     onSettled: () => setPending(null),
   });
   const remove = useMutation({
@@ -56,7 +71,15 @@ const ChatTab: React.FC<{ onOpenProposal: (id: string) => void }> = ({ onOpenPro
   });
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [chat, pending]);
 
-  const submit = (msg = text) => { const m = msg.trim(); if (m && !send.isPending) send.mutate(m); };
+  const submit = (msg = text) => { const m = msg.trim(); if ((m || attached.length) && !send.isPending) send.mutate({ msg: m, files: attached }); };
+  const addFiles = (list: FileList | null) => {
+    const picked = Array.from(list ?? []);
+    const bad = picked.find((f) => !SHEET_TYPES.test(f.name) && !DIRECT_TYPES.includes(f.type));
+    if (bad) { toast.error(`"${bad.name}" can't be read. Share PDF, image, Excel or CSV files.`, 'Agent'); return; }
+    const big = picked.find((f) => f.size > 20 * 1024 * 1024);
+    if (big) { toast.error(`"${big.name}" is over 20 MB.`, 'Agent'); return; }
+    setAttached((a) => [...a, ...picked].slice(0, 5));
+  };
   const items = chatId ? chat?.items ?? [] : [];
 
   return (
@@ -81,7 +104,7 @@ const ChatTab: React.FC<{ onOpenProposal: (id: string) => void }> = ({ onOpenPro
               <Bot className="w-10 h-10 mx-auto text-blue-500" />
               <div>
                 <p className="font-semibold text-foreground">Ask anything about the business</p>
-                <p className="text-xs text-muted-foreground mt-1">Answers come from the Work OS database (read-only). You can also ask it to create a proposal.</p>
+                <p className="text-xs text-muted-foreground mt-1">Answers come from the Work OS database (read-only). Attach a PDF, image or Excel sheet to pull data out of it, or ask it to create a proposal.</p>
               </div>
               <div className="flex flex-wrap justify-center gap-2 max-w-2xl mx-auto">
                 {EXAMPLES.map((e) => <button key={e} type="button" onClick={() => submit(e)} className="text-xs px-3 py-1.5 rounded-full border border-border hover:bg-muted text-left cursor-pointer">{e}</button>)}
@@ -96,7 +119,8 @@ const ChatTab: React.FC<{ onOpenProposal: (id: string) => void }> = ({ onOpenPro
                     {m.steps.map((s, i) => <li key={i}>✓ {s}</li>)}
                   </ul>
                 )}
-                <div className="whitespace-pre-wrap leading-relaxed">{bold(m.text)}</div>
+                {m.files.length > 0 && <div className="flex flex-wrap gap-1 mb-1">{m.files.map((f, i) => <span key={i} className="text-[11px] px-2 py-0.5 rounded-md bg-white/20 border border-white/30">📎 {f}</span>)}</div>}
+                {m.text && <div className="whitespace-pre-wrap leading-relaxed">{bold(m.text)}</div>}
                 {m.proposals.map((pid) => (
                   <button key={pid} type="button" onClick={() => onOpenProposal(pid)} className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg bg-white dark:bg-zinc-900 border border-border text-blue-700 dark:text-blue-300 hover:bg-blue-50 cursor-pointer">
                     <FileText className="w-3.5 h-3.5" /> Open proposal (preview / PDF)
@@ -113,11 +137,23 @@ const ChatTab: React.FC<{ onOpenProposal: (id: string) => void }> = ({ onOpenPro
           )}
           <div ref={endRef} />
         </div>
+        {attached.length > 0 && (
+          <div className="border-t border-border px-3 pt-2 flex flex-wrap gap-1.5">
+            {attached.map((f, i) => (
+              <span key={i} className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-lg bg-muted">
+                📎 {f.name}
+                <button type="button" aria-label={`Remove ${f.name}`} onClick={() => setAttached((a) => a.filter((_x, j) => j !== i))} className="text-muted-foreground hover:text-red-600"><X className="w-3 h-3" /></button>
+              </span>
+            ))}
+          </div>
+        )}
         <form className="border-t border-border p-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-          <textarea value={text} onChange={(e) => setText(e.target.value)} rows={2} placeholder="Ask a question, or: Create a proposal for … (client, what we offer, prices)"
+          <input ref={fileRef} type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.xlsx,.xls,.xlsm,.csv,.ods" className="hidden" onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
+          <button type="button" onClick={() => fileRef.current?.click()} className={secondaryButton} title="Attach PDF, image, Excel or CSV" aria-label="Attach files"><Paperclip className="w-4 h-4" /></button>
+          <textarea value={text} onChange={(e) => setText(e.target.value)} rows={2} placeholder="Ask a question, attach a PDF / image / Excel to read, or: Create a proposal for … (client, what we offer, prices)"
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }}
             className={`${inputClass} resize-none`} aria-label="Message to the Agent" />
-          <button type="submit" disabled={send.isPending || !text.trim()} className={primaryButton} aria-label="Send"><Send className="w-4 h-4" /></button>
+          <button type="submit" disabled={send.isPending || (!text.trim() && !attached.length)} className={primaryButton} aria-label="Send"><Send className="w-4 h-4" /></button>
         </form>
       </section>
     </div>
@@ -285,9 +321,9 @@ const AgentPage: React.FC = () => {
           body.print-proposal > *:not(#proposal-print-root) { display: none !important; }
           body.print-proposal #proposal-print-root { display: block !important; }
           body.print-proposal { background: #fff !important; }
-          #proposal-print-root .proposal-doc { gap: 0 !important; }
-          #proposal-print-root .proposal-page { break-after: page; page-break-after: always; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-          #proposal-print-root .proposal-page:last-child { break-after: auto; page-break-after: auto; }
+          #proposal-print-root * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+          #proposal-print-root .proposal-sheet thead { display: table-header-group; }
+          #proposal-print-root .proposal-sheet tfoot { display: table-footer-group; }
         }
       `}</style>
       <div className="flex flex-wrap items-start justify-between gap-4">

@@ -2,9 +2,21 @@ import { apiClient } from './client';
 
 // The Agent (LeadsNDeals Admins): database Q&A chat, proposals in the company template, and the Agent's memory
 
-export interface AgentChatItem { id: string; role: 'user' | 'assistant'; text: string; steps: string[]; proposals: string[]; createdAt: string }
+export interface AgentChatItem { id: string; role: 'user' | 'assistant'; text: string; files: string[]; steps: string[]; proposals: string[]; createdAt: string }
 export interface AgentChat { id: string; title: string; items: AgentChatItem[] }
 export interface AgentChatSummary { id: string; title: string; updatedAt: string }
+
+export type ProposalBlock =
+  | { type: 'paragraph'; title?: string; text: string }
+  | { type: 'bullets'; title: string; badge?: string; numbered?: boolean; items: { label?: string; text: string }[] }
+  | { type: 'cards'; title: string; badge?: string; cards: { title: string; icon?: string; items: string[]; example?: string }[] }
+  | { type: 'specs'; title: string; items: { label: string; value: string; note?: string }[]; note?: string }
+  | { type: 'table'; title: string; columns: string[]; rows: string[][]; highlightRow?: number; note?: string }
+  | { type: 'steps'; title: string; steps: string[]; caption?: string }
+  | { type: 'checklist'; title: string; items: string[]; note?: string }
+  | { type: 'quote'; title: string; text: string; caption?: string }
+  | { type: 'chips'; title: string; items: string[]; note?: string }
+  | { type: 'callout'; text: string; tone?: 'info' | 'offer' | 'warning' };
 
 export interface ProposalData {
   date: string;
@@ -13,20 +25,26 @@ export interface ProposalData {
   salutation: string;
   subject: string;
   intro: string[];
-  benefitsTitle: string;
-  benefits: string[];
-  specsTitle: string;
-  specs: { label: string; value: string; note?: string }[];
+  objective?: string;
+  blocks?: ProposalBlock[];
+  // older proposals
+  benefitsTitle?: string;
+  benefits?: string[];
+  specsTitle?: string;
+  specs?: { label: string; value: string; note?: string }[];
   specsNote?: string;
-  included: { title: string; items: string[] }[];
+  included?: { title: string; items: string[] }[];
   support?: { title: string; badge?: string; items: string[] };
   highlight?: string;
-  terms: string[];
-  commercials: { title: string; items: { label: string; sub?: string; amount: number; unit?: string }[]; totalLabel?: string; total?: number }[];
+  commercials: { title: string; items: { label: string; sub?: string; amount: number; unit?: string; type?: string; was?: number; amountText?: string }[]; totalLabel?: string; total?: number }[];
   summary: { label: string; amount: number }[];
+  summaryTitle?: string;
+  summaryNote?: string;
   gstPercent: number;
   totalLabel: string;
   milestones: { label: string; sub?: string; amount: number }[];
+  terms: string[];
+  validity?: string;
   closing: string;
   acceptedBy?: string;
 }
@@ -63,8 +81,15 @@ export const agentApi = {
   conversations: async () => (await apiClient.get<{ data: AgentChatSummary[]; available: boolean }>(`${base}/conversations`)).data,
   conversation: async (id: string) => (await apiClient.get<{ data: AgentChat }>(`${base}/conversations/${id}`)).data.data,
   removeConversation: async (id: string) => (await apiClient.delete(`${base}/conversations/${id}`)).data,
-  send: async (text: string, conversationId?: string) =>
-    (await apiClient.post<{ data: AgentChat }>(`${base}/chat`, { text, conversationId }, { timeout: 600_000 })).data.data,
+  /** files: PDFs / images sent as they are; sheets: spreadsheets already read in the browser (CSV per sheet) */
+  send: async (text: string, conversationId: string | undefined, files: File[], sheets: { name: string; text: string }[]) => {
+    const form = new FormData();
+    form.append('text', text);
+    if (conversationId) form.append('conversationId', conversationId);
+    if (sheets.length) form.append('sheets', JSON.stringify(sheets));
+    files.forEach((f) => form.append('files', f));
+    return (await apiClient.post<{ data: AgentChat }>(`${base}/chat`, form, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 600_000 })).data.data;
+  },
   memory: async () => (await apiClient.get<{ data: CompanyProfile }>(`${base}/memory`)).data.data,
   saveMemory: async (p: CompanyProfile) => (await apiClient.put<{ data: CompanyProfile }>(`${base}/memory`, p, { timeout: 60_000 })).data.data,
   proposals: async () => (await apiClient.get<{ data: ProposalSummary[] }>(`${base}/proposals`)).data.data,
