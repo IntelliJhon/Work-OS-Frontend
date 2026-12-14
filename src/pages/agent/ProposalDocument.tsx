@@ -1,7 +1,8 @@
 import React from 'react';
 import type { CompanyProfile, Proposal } from '../../services/api/agent';
 
-const rupees = (n: number) => n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+// Up to 3 decimals so per-message rates (e.g. 0.915) print exactly
+const rupees = (n: number) => n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 3 });
 
 // A proposal in the Leadsndeals template: A4 pages with the logo header and address footer, rendered for preview
 // and printed to PDF (the page's print styles show only this document).
