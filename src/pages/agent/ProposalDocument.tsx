@@ -174,7 +174,7 @@ const ProposalDocument: React.FC<{ proposal: Proposal; profile: CompanyProfile }
         <thead>
           <tr><td style={{ padding: '10mm 18mm 0' }}>
             <div style={{ textAlign: 'center', borderBottom: `2.5px solid ${Y}`, paddingBottom: 10 }}>
-              {profile.logo ? <img src={profile.logo} alt={profile.companyName} style={{ height: 62, objectFit: 'contain' }} /> : <div style={{ fontSize: 26, fontWeight: 800 }}>{profile.companyName}</div>}
+              {profile.logo ? <img src={profile.logo} alt={profile.companyName} style={{ height: 62, objectFit: 'contain', display: 'block', margin: '0 auto' }} /> : <div style={{ fontSize: 26, fontWeight: 800 }}>{profile.companyName}</div>}
             </div>
           </td></tr>
         </thead>
