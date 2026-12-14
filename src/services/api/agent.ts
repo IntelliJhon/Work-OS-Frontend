@@ -82,14 +82,17 @@ export const agentApi = {
   conversation: async (id: string) => (await apiClient.get<{ data: AgentChat }>(`${base}/conversations/${id}`)).data.data,
   removeConversation: async (id: string) => (await apiClient.delete(`${base}/conversations/${id}`)).data,
   /** files: PDFs / images sent as they are; sheets: spreadsheets already read in the browser (CSV per sheet) */
-  send: async (text: string, conversationId: string | undefined, files: File[], sheets: { name: string; text: string }[]) => {
+  send: async (text: string, conversationId: string | undefined, files: File[], sheets: { name: string; text: string }[], runId?: string) => {
     const form = new FormData();
     form.append('text', text);
+    if (runId) form.append('runId', runId);
     if (conversationId) form.append('conversationId', conversationId);
     if (sheets.length) form.append('sheets', JSON.stringify(sheets));
     files.forEach((f) => form.append('files', f));
     return (await apiClient.post<{ data: AgentChat }>(`${base}/chat`, form, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 600_000 })).data.data;
   },
+  /** Stops the run in progress; the send call then returns with a "Stopped" reply */
+  stop: async (runId: string) => (await apiClient.post(`${base}/chat/stop`, { runId })).data,
   memory: async () => (await apiClient.get<{ data: CompanyProfile }>(`${base}/memory`)).data.data,
   saveMemory: async (p: CompanyProfile) => (await apiClient.put<{ data: CompanyProfile }>(`${base}/memory`, p, { timeout: 60_000 })).data.data,
   proposals: async () => (await apiClient.get<{ data: ProposalSummary[] }>(`${base}/proposals`)).data.data,

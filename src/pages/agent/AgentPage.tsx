@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bot, Brain, Download, FileText, Loader2, MessageSquarePlus, Paperclip, Save, Send, Trash2, Upload, X } from 'lucide-react';
+import { Bot, Brain, Download, FileText, Loader2, MessageSquarePlus, Paperclip, Save, Send, Square, Trash2, Upload, X } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { useToast } from '../../components/ui/Toast';
 import { useConfirm } from '../../components/ui/ConfirmDialog';
@@ -35,6 +35,28 @@ const EXAMPLES = [
   'Create a proposal for Mr. Thomas: VPS hosting ₹1,500/month for 12 months + control panel ₹3,000 one time',
 ];
 
+// ── Claude-style "thinking" indicator: a turning star, a shimmering status word and the seconds so far ──
+const THINKING_WORDS = ['Thinking', 'Reading your request', 'Looking things up', 'Checking the database', 'Working it out', 'Putting it together', 'Writing'];
+const ThinkingIndicator: React.FC = () => {
+  const [secs, setSecs] = useState(0);
+  useEffect(() => { const t = setInterval(() => setSecs((s) => s + 1), 1000); return () => clearInterval(t); }, []);
+  const word = THINKING_WORDS[Math.min(Math.floor(secs / 4), THINKING_WORDS.length - 1)];
+  return (
+    <div className="flex items-center gap-2.5 text-sm" role="status" aria-live="polite">
+      <style>{`
+        @keyframes agent-star { 0% { transform: rotate(0deg) scale(1); } 50% { transform: rotate(180deg) scale(1.18); } 100% { transform: rotate(360deg) scale(1); } }
+        @keyframes agent-shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+        .agent-star { display: inline-block; color: #d97757; font-size: 18px; line-height: 1; animation: agent-star 2.4s ease-in-out infinite; }
+        .agent-shimmer { background: linear-gradient(90deg, #9ca3af 0%, #d97757 40%, #f3c3ad 50%, #d97757 60%, #9ca3af 100%); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: agent-shimmer 2.2s linear infinite; font-weight: 600; }
+        @media (prefers-reduced-motion: reduce) { .agent-star, .agent-shimmer { animation: none; } .agent-shimmer { color: #d97757; } }
+      `}</style>
+      <span className="agent-star" aria-hidden>✻</span>
+      <span className="agent-shimmer">{word}…</span>
+      <span className="text-xs text-muted-foreground tabular-nums">{secs}s</span>
+    </div>
+  );
+};
+
 // ── Chat ──
 const ChatTab: React.FC<{ onOpenProposal: (id: string) => void }> = ({ onOpenProposal }) => {
   const { toast } = useToast();
@@ -44,6 +66,8 @@ const ChatTab: React.FC<{ onOpenProposal: (id: string) => void }> = ({ onOpenPro
   const [text, setText] = useState('');
   const [pending, setPending] = useState<string | null>(null);
   const [attached, setAttached] = useState<File[]>([]);
+  const runRef = useRef<string | null>(null);
+  const [stopping, setStopping] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const { data: list } = useQuery({ queryKey: ['agent', 'chats'], queryFn: agentApi.conversations });
@@ -53,7 +77,9 @@ const ChatTab: React.FC<{ onOpenProposal: (id: string) => void }> = ({ onOpenPro
     mutationFn: async ({ msg, files }: { msg: string; files: File[] }) => {
       const direct = files.filter((f) => !SHEET_TYPES.test(f.name));
       const sheets = (await Promise.all(files.filter((f) => SHEET_TYPES.test(f.name)).map(readSheet))).flat();
-      return agentApi.send(msg, chatId ?? undefined, direct, sheets);
+      const runId = crypto.randomUUID();
+      runRef.current = runId;
+      return agentApi.send(msg, chatId ?? undefined, direct, sheets, runId);
     },
     onMutate: ({ msg, files }) => { setPending([msg, ...files.map((f) => `📎 ${f.name}`)].filter(Boolean).join('\n')); setText(''); setAttached([]); },
     onSuccess: (c: AgentChat) => {
@@ -63,7 +89,7 @@ const ChatTab: React.FC<{ onOpenProposal: (id: string) => void }> = ({ onOpenPro
       queryClient.invalidateQueries({ queryKey: ['agent', 'proposals'] });
     },
     onError: (err, { msg, files }) => { setText(msg); setAttached(files); toast.error(apiError(err, 'The Agent could not answer.'), 'Agent'); },
-    onSettled: () => setPending(null),
+    onSettled: () => { setPending(null); runRef.current = null; setStopping(false); },
   });
   const remove = useMutation({
     mutationFn: (id: string) => agentApi.removeConversation(id),
@@ -72,6 +98,11 @@ const ChatTab: React.FC<{ onOpenProposal: (id: string) => void }> = ({ onOpenPro
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [chat, pending]);
 
   const submit = (msg = text) => { const m = msg.trim(); if ((m || attached.length) && !send.isPending) send.mutate({ msg: m, files: attached }); };
+  const stop = async () => {
+    if (!runRef.current || stopping) return;
+    setStopping(true);
+    try { await agentApi.stop(runRef.current); } catch { setStopping(false); toast.error('Could not stop it.', 'Agent'); }
+  };
   const addFiles = (list: FileList | null) => {
     const picked = Array.from(list ?? []);
     const bad = picked.find((f) => !SHEET_TYPES.test(f.name) && !DIRECT_TYPES.includes(f.type));
@@ -132,7 +163,11 @@ const ChatTab: React.FC<{ onOpenProposal: (id: string) => void }> = ({ onOpenPro
           {pending && (
             <>
               <div className="flex justify-end"><div className="max-w-[85%] rounded-2xl px-4 py-2.5 text-sm bg-blue-600 text-white whitespace-pre-wrap">{pending}</div></div>
-              <div className="flex justify-start"><div className="rounded-2xl px-4 py-2.5 text-sm bg-muted text-muted-foreground flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Working on it… (database questions take a few seconds, proposals up to a minute)</div></div>
+              <div className="flex justify-start">
+                <div className="rounded-2xl px-4 py-2.5 bg-muted flex items-center gap-4">
+                  {stopping ? <span className="text-sm text-muted-foreground flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Stopping…</span> : <ThinkingIndicator />}
+                </div>
+              </div>
             </>
           )}
           <div ref={endRef} />
@@ -153,7 +188,9 @@ const ChatTab: React.FC<{ onOpenProposal: (id: string) => void }> = ({ onOpenPro
           <textarea value={text} onChange={(e) => setText(e.target.value)} rows={2} placeholder="Ask a question, attach a PDF / image / Excel to read, or: Create a proposal for … (client, what we offer, prices)"
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }}
             className={`${inputClass} resize-none`} aria-label="Message to the Agent" />
-          <button type="submit" disabled={send.isPending || (!text.trim() && !attached.length)} className={primaryButton} aria-label="Send"><Send className="w-4 h-4" /></button>
+          {send.isPending
+            ? <button type="button" onClick={stop} disabled={stopping} className="flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-sm font-semibold disabled:opacity-60 cursor-pointer" aria-label="Stop the Agent" title="Stop"><Square className="w-4 h-4 fill-current" /></button>
+            : <button type="submit" disabled={!text.trim() && !attached.length} className={primaryButton} aria-label="Send"><Send className="w-4 h-4" /></button>}
         </form>
       </section>
     </div>
