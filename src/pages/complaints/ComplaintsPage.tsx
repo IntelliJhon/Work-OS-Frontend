@@ -151,9 +151,10 @@ export const ComplaintsPage: React.FC = () => {
     }
   };
 
-  // Delete a complaint for good (asks first)
+  // Delete a complaint for good: the Delete button opens a confirm toast, its Delete button deletes
+  const [pendingDelete, setPendingDelete] = useState<Complaint | null>(null);
   const handleDelete = async (c: Complaint) => {
-    if (!window.confirm(`Delete complaint #${c.ticketId} from ${c.complainantName}?\n\nThis cannot be undone.`)) return;
+    setPendingDelete(null);
     try {
       await complaintsApi.remove(c.id);
       setComplaints((prev) => prev.filter((x) => x.id !== c.id));
@@ -239,6 +240,28 @@ export const ComplaintsPage: React.FC = () => {
         <div className="fixed top-20 right-8 z-50 flex items-center space-x-2.5 px-4 py-3 rounded-xl bg-slate-900/90 dark:bg-zinc-900/90 text-white border border-blue-500/30 shadow-2xl backdrop-blur-md animate-scale-in">
           <Sparkles className="w-4 h-4 text-blue-400 shrink-0" />
           <span className="text-xs font-medium">{toastMessage}</span>
+        </div>
+      )}
+
+      {pendingDelete && (
+        <div role="alertdialog" aria-label="Confirm delete" className="fixed bottom-6 right-6 z-[60] w-[340px] max-w-[calc(100vw-2rem)] px-4 py-3.5 rounded-xl bg-slate-900/95 dark:bg-zinc-900/95 text-white border border-rose-500/40 shadow-2xl backdrop-blur-md animate-scale-in">
+          <p className="text-sm font-semibold">Delete complaint #{pendingDelete.ticketId}?</p>
+          <p className="text-xs text-slate-300 mt-1">From {pendingDelete.complainantName}. This cannot be undone.</p>
+          <div className="flex justify-end gap-2 mt-3">
+            <button
+              onClick={() => setPendingDelete(null)}
+              className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold transition"
+            >
+              Cancel
+            </button>
+            <button
+              autoFocus
+              onClick={() => void handleDelete(pendingDelete)}
+              className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition"
+            >
+              Delete
+            </button>
+          </div>
         </div>
       )}
 
@@ -619,7 +642,7 @@ export const ComplaintsPage: React.FC = () => {
 
                 <div className="flex items-center gap-2">
                   <button
-                    onClick={() => void handleDelete(selectedComplaint)}
+                    onClick={() => setPendingDelete(selectedComplaint)}
                     className="px-4 py-2 rounded-xl bg-rose-600/10 hover:bg-rose-600/20 text-rose-500 border border-rose-600/30 text-xs font-semibold transition"
                   >
                     Delete
