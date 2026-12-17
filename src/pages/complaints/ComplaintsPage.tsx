@@ -89,18 +89,21 @@ export const ComplaintsPage: React.FC = () => {
     if (!socket) return;
 
     const handleRealtimeNewComplaint = (data: any) => {
-      console.log('[ComplaintsPage] Socket event received - reloading complaints live', data);
       void loadComplaints(false);
-      const ticketId = data?.ticketId || 'New Ticket';
-      showToast(`🔔 Live Complaint Auto-Fetched: #${ticketId}`);
+      showToast(`🔔 New complaint #${data?.ticketId || ''}`);
+    };
+    // Status change or delete by someone else: refresh quietly
+    const handleRealtimeUpdate = (data: any) => {
+      void loadComplaints(false);
+      if (data?.deleted) setSelectedComplaint((prev) => (prev && prev.id === data.deleted ? null : prev));
     };
 
     socket.on('complaint_new', handleRealtimeNewComplaint);
-    socket.on('complaints_updated', handleRealtimeNewComplaint);
+    socket.on('complaints_updated', handleRealtimeUpdate);
 
     return () => {
       socket.off('complaint_new', handleRealtimeNewComplaint);
-      socket.off('complaints_updated', handleRealtimeNewComplaint);
+      socket.off('complaints_updated', handleRealtimeUpdate);
     };
   }, [socket]);
 
@@ -145,6 +148,19 @@ export const ComplaintsPage: React.FC = () => {
       showToast(`Complaint status updated to "${newStatus.toUpperCase()}"`);
     } catch {
       showToast('Could not save the status. Please try again.');
+    }
+  };
+
+  // Delete a complaint for good (asks first)
+  const handleDelete = async (c: Complaint) => {
+    if (!window.confirm(`Delete complaint #${c.ticketId} from ${c.complainantName}?\n\nThis cannot be undone.`)) return;
+    try {
+      await complaintsApi.remove(c.id);
+      setComplaints((prev) => prev.filter((x) => x.id !== c.id));
+      setSelectedComplaint(null);
+      showToast(`Complaint #${c.ticketId} deleted`);
+    } catch {
+      showToast('Could not delete the complaint. Please try again.');
     }
   };
 
@@ -601,12 +617,20 @@ export const ComplaintsPage: React.FC = () => {
                   </button>
                 </div>
 
-                <button
-                  onClick={() => setSelectedComplaint(null)}
-                  className="px-4 py-2 rounded-xl bg-muted hover:bg-muted/80 text-foreground text-xs font-semibold transition"
-                >
-                  Close
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => void handleDelete(selectedComplaint)}
+                    className="px-4 py-2 rounded-xl bg-rose-600/10 hover:bg-rose-600/20 text-rose-500 border border-rose-600/30 text-xs font-semibold transition"
+                  >
+                    Delete
+                  </button>
+                  <button
+                    onClick={() => setSelectedComplaint(null)}
+                    className="px-4 py-2 rounded-xl bg-muted hover:bg-muted/80 text-foreground text-xs font-semibold transition"
+                  >
+                    Close
+                  </button>
+                </div>
               </div>
             </div>
           </div>

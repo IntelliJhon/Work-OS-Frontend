@@ -36,6 +36,10 @@ export const complaintsApi = {
     return data.complaint;
   },
 
+  remove: async (id: string): Promise<void> => {
+    await apiClient.delete(`/complaints/${id}`);
+  },
+
   sendAlert: async (payload: Partial<Complaint>): Promise<void> => {
     await apiClient.post('/complaints/send-whatsapp-alert', payload);
   },
