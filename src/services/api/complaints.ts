@@ -26,6 +26,16 @@ export const complaintsApi = {
     return data.complaints || [];
   },
 
+  create: async (payload: Partial<Complaint>): Promise<Complaint> => {
+    const { data } = await apiClient.post<{ success: boolean; complaint: Complaint }>('/complaints', payload);
+    return data.complaint;
+  },
+
+  setStatus: async (id: string, status: Complaint['status']): Promise<Complaint> => {
+    const { data } = await apiClient.patch<{ success: boolean; complaint: Complaint }>(`/complaints/${id}/status`, { status });
+    return data.complaint;
+  },
+
   sendAlert: async (payload: Partial<Complaint>): Promise<void> => {
     await apiClient.post('/complaints/send-whatsapp-alert', payload);
   },

@@ -134,60 +134,49 @@ export const ComplaintsPage: React.FC = () => {
     return { total, open, inProgress, resolved };
   }, [currentTabComplaints]);
 
-  // Handle status update
-  const handleStatusChange = (id: string, newStatus: Complaint['status']) => {
-    setComplaints((prev) =>
-      prev.map((c) => (c.id === id ? { ...c, status: newStatus, updatedAt: new Date().toISOString() } : c))
-    );
-    if (selectedComplaint && selectedComplaint.id === id) {
-      setSelectedComplaint((prev) => prev ? { ...prev, status: newStatus, updatedAt: new Date().toISOString() } : null);
+  // Handle status update (saved in Work OS)
+  const handleStatusChange = async (id: string, newStatus: Complaint['status']) => {
+    try {
+      const saved = await complaintsApi.setStatus(id, newStatus);
+      setComplaints((prev) => prev.map((c) => (c.id === id ? { ...c, status: saved.status, updatedAt: saved.updatedAt } : c)));
+      if (selectedComplaint && selectedComplaint.id === id) {
+        setSelectedComplaint((prev) => (prev ? { ...prev, status: saved.status, updatedAt: saved.updatedAt } : null));
+      }
+      showToast(`Complaint status updated to "${newStatus.toUpperCase()}"`);
+    } catch {
+      showToast('Could not save the status. Please try again.');
     }
-    showToast(`Complaint status updated to "${newStatus.toUpperCase()}"`);
   };
 
-  // Handle Submit New Complaint
-  const handleCreateComplaint = (e: React.FormEvent) => {
+  // Handle Submit New Complaint (saved in Work OS; the server sends the WhatsApp alert)
+  const handleCreateComplaint = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newSubject || !newComplainantName || !newComplainantPhone || !newDescription) {
       alert('Please fill out all required fields.');
       return;
     }
 
-    const prefix = activeTab === 'waau' ? 'WAAU' : 'SMS';
-    const randNum = Math.floor(1000 + Math.random() * 9000);
-    const newEntry: Complaint = {
-      id: `c-${Date.now()}`,
-      ticketId: `${prefix}-${randNum}`,
-      channel: activeTab,
-      complainantName: newComplainantName,
-      complainantPhone: newComplainantPhone,
-      complainantEmail: newComplainantEmail || undefined,
-      company: newCompany || undefined,
-      imageUrl: newImageUrl || undefined,
-      subject: newSubject,
-      description: newDescription,
-      category: newCategory,
-      priority: newPriority,
-      status: 'open',
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
+    let created: Complaint;
+    try {
+      created = await complaintsApi.create({
+        channel: activeTab,
+        complainantName: newComplainantName,
+        complainantPhone: newComplainantPhone,
+        complainantEmail: newComplainantEmail || undefined,
+        company: newCompany || undefined,
+        imageUrl: newImageUrl || undefined,
+        description: `${newSubject}: ${newDescription}`,
+        category: newCategory,
+        priority: newPriority,
+      });
+    } catch {
+      alert('Could not save the complaint. Please check the details and try again.');
+      return;
+    }
 
-    setComplaints((prev) => [newEntry, ...prev]);
+    setComplaints((prev) => [created, ...prev.filter((c) => c.id !== created.id)]);
     setShowAddModal(false);
-    showToast(`New ${prefix} complaint #${newEntry.ticketId} created!`);
-
-    // Dispatch WhatsApp template alert for new UI complaint
-    void complaintsApi.sendAlert({
-      ticketId: newEntry.ticketId,
-      channel: newEntry.channel,
-      complainantName: newEntry.complainantName,
-      complainantPhone: newEntry.complainantPhone,
-      company: newEntry.company,
-      description: newEntry.description,
-      category: newEntry.category,
-      imageUrl: newEntry.imageUrl,
-    });
+    showToast(`New complaint #${created.ticketId} created!`);
 
     // Reset form
     setNewSubject('');
@@ -247,7 +236,7 @@ export const ComplaintsPage: React.FC = () => {
             <div>
               <h1 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">Complaints Center</h1>
               <p className="text-xs text-muted-foreground font-light mt-0.5">
-                Centralized grievance handling connected live to Google Sheet dispatchers.
+                Complaints from form.leadsndeals.com and your team, saved in Work OS.
               </p>
             </div>
           </div>
@@ -407,7 +396,7 @@ export const ComplaintsPage: React.FC = () => {
               {isLoading ? (
                 <tr>
                   <td colSpan={7} className="px-6 py-12 text-center text-muted-foreground font-light italic">
-                    Loading live complaints from Google Sheet backend...
+                    Loading complaints...
                   </td>
                 </tr>
               ) : filteredComplaints.length === 0 ? (
