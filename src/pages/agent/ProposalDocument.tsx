@@ -155,6 +155,11 @@ const Money: React.FC<{ head: string[]; rows: { cells: React.ReactNode[]; amount
   </table>
 );
 
+/** One section of the sheet body, padded like the page */
+const Row: React.FC<{ children: React.ReactNode; top?: boolean; bottom?: boolean }> = ({ children, top, bottom }) => (
+  <tr><td style={{ padding: `${top ? 18 : 0}px 18mm ${bottom ? 24 : 0}px` }}>{children}</td></tr>
+);
+
 const ProposalDocument: React.FC<{ proposal: Proposal; profile: CompanyProfile }> = ({ proposal, profile }) => {
   const p = proposal.data;
   const t = proposal.totals;
@@ -189,7 +194,9 @@ const ProposalDocument: React.FC<{ proposal: Proposal; profile: CompanyProfile }
           </td></tr>
         </tfoot>
         <tbody>
-          <tr><td style={{ padding: '18px 18mm 24px' }}>
+          {/* One row per section: Chrome breaks pages between rows (a single row spanning many pages
+              with a repeating header AND footer crashed its print preview) */}
+          <Row top>
             {/* Letter */}
             <div style={{ textAlign: 'right' }}><strong>Date:</strong> {p.date}</div>
             <div style={{ marginTop: 16 }}>To,<br /><strong>{p.toName}</strong>{p.toLines.map((l, i) => <div key={i}>{rich(l)}</div>)}</div>
@@ -197,13 +204,15 @@ const ProposalDocument: React.FC<{ proposal: Proposal; profile: CompanyProfile }
             <p style={{ margin: '0 0 10px' }}>{p.salutation}</p>
             {p.intro.map((para, i) => <p key={i} style={{ margin: '0 0 10px', lineHeight: 1.65 }}>{rich(para)}</p>)}
             {p.objective && <p style={{ margin: '4px 0 0' }}><strong>Objective:</strong> {rich(p.objective)}</p>}
+          </Row>
 
-            {[...legacy, ...(p.blocks ?? [])].map((b, i) => <Block key={i} b={b} />)}
+          {[...legacy, ...(p.blocks ?? [])].map((b, i) => <Row key={`b${i}`}><Block b={b} /></Row>)}
 
-            {/* Commercials */}
-            {p.commercials.length > 0 && <Heading>Commercials</Heading>}
-            {p.commercials.map((c, i) => (
-              <div key={i} style={{ marginBottom: 16 }}>
+          {/* Commercials */}
+          {p.commercials.map((c, i) => (
+            <Row key={`c${i}`}>
+              {i === 0 && <Heading>Commercials</Heading>}
+              <div style={{ marginBottom: 16 }}>
                 <div style={{ fontWeight: 700, margin: '8px 0', breakAfter: 'avoid' }}>{i + 1}. {c.title}</div>
                 <Money head={hasType ? ['Item', 'Billing', 'Amount (₹)'] : ['Item', 'Amount (₹)']} rows={[
                   ...c.items.map((it) => ({
@@ -217,8 +226,10 @@ const ProposalDocument: React.FC<{ proposal: Proposal; profile: CompanyProfile }
                   ...(c.totalLabel && c.total != null ? [{ cells: [c.totalLabel, ...(hasType ? [''] : [])], amount: rupees(c.total), bold: true }] : []),
                 ]} />
               </div>
-            ))}
+            </Row>
+          ))}
 
+          <Row>
             <Heading>{p.summaryTitle || 'Total Investment Summary'}</Heading>
             <Money head={['Description', 'Amount (₹)']} rows={[
               ...p.summary.map((s) => ({ cells: [s.label], amount: rupees(s.amount), discount: s.amount < 0 })),
@@ -227,8 +238,10 @@ const ProposalDocument: React.FC<{ proposal: Proposal; profile: CompanyProfile }
               { cells: [p.totalLabel], amount: rupees(t.total), total: true },
             ]} />
             {p.summaryNote && <p style={{ fontSize: 11.5, color: MUTED, marginTop: 8 }}>{rich(p.summaryNote)}</p>}
+          </Row>
 
-            {/* Payment + bank */}
+          {/* Payment + bank */}
+          <Row>
             <div style={keep}>
               {p.milestones.length > 0 && (
                 <>
@@ -251,10 +264,14 @@ const ProposalDocument: React.FC<{ proposal: Proposal; profile: CompanyProfile }
               </table>
               {profile.paymentNote && <p style={{ fontSize: 11.5, color: MUTED, marginTop: 10 }}>{profile.paymentNote}</p>}
             </div>
+          </Row>
 
+          <Row>
             {p.terms.length > 0 && <><Heading>Terms &amp; Conditions</Heading><Bullets items={p.terms.map((x) => ({ text: x }))} /></>}
             {p.validity && <p style={{ fontSize: 12, marginTop: 10 }}><strong>Validity:</strong> {rich(p.validity)}</p>}
+          </Row>
 
+          <Row bottom>
             {/* Closing + signature */}
             <div style={keep}>
               <p style={{ lineHeight: 1.65, marginTop: 18 }}>{rich(p.closing)}</p>
@@ -275,7 +292,7 @@ const ProposalDocument: React.FC<{ proposal: Proposal; profile: CompanyProfile }
                 </div>
               </div>
             </div>
-          </td></tr>
+          </Row>
         </tbody>
       </table>
     </div>
