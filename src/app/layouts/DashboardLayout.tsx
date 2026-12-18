@@ -14,6 +14,7 @@ import { notificationsApi } from '../../services/api/notifications';
 import { projectsApi } from '../../services/api/projects';
 import type { Project } from '../../services/api/projects';
 import { isLeadsndealsTenant } from '../../features/auth/company';
+import { INCENTIVE_VIEWER_IDS } from '../../services/api/incentives';
 import { useQuery } from '@tanstack/react-query';
 import { AlertSoundManager } from '../../components/notifications/AlertSoundManager';
 import { RealtimeAlertToast, triggerRealtimeToast } from '../../components/notifications/RealtimeAlertToast';
@@ -52,6 +53,7 @@ import {
   Megaphone,
   MessageSquareText,
   BotMessageSquare,
+  Award,
   Receipt
 } from 'lucide-react';
 
@@ -200,6 +202,7 @@ export const DashboardLayout: React.FC = () => {
   const navItems = [
     { name: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
     { name: 'Agent', path: '/agent', icon: BotMessageSquare },
+    { name: 'Incentives', path: '/incentives', icon: Award },
     { name: 'Projects', path: '/projects', icon: FolderKanban, permission: PERMISSIONS.PROJECT_READ, section: 'projects' as Section },
     { name: 'Employees', path: '/employees', icon: UserCheck },
     { name: 'Complaints', path: '/complaints', icon: MessageSquareWarning },
@@ -224,6 +227,10 @@ export const DashboardLayout: React.FC = () => {
 
   const filteredItems = navItems.filter((item) => {
     if ((item.name === 'Complaints' || item.name === 'Onboarded Clients' || item.name === 'Billing' || item.name === 'DirectSMS' || item.name === 'Agent') && !showCompanyTools) {
+      return false;
+    }
+    // Incentives: only Justin and Akash
+    if (item.name === 'Incentives' && !(showCompanyTools && INCENTIVE_VIEWER_IDS.includes(user?.id ?? ''))) {
       return false;
     }
     if (item.name === 'Agent' && !isAdmin) {
