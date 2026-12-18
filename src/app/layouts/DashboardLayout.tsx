@@ -15,6 +15,7 @@ import { projectsApi } from '../../services/api/projects';
 import type { Project } from '../../services/api/projects';
 import { isLeadsndealsTenant } from '../../features/auth/company';
 import { INCENTIVE_VIEWER_IDS } from '../../services/api/incentives';
+import { ClaudeIcon } from '../../components/icons/ClaudeIcon';
 import { useQuery } from '@tanstack/react-query';
 import { AlertSoundManager } from '../../components/notifications/AlertSoundManager';
 import { RealtimeAlertToast, triggerRealtimeToast } from '../../components/notifications/RealtimeAlertToast';
@@ -54,7 +55,6 @@ import {
   MessageSquareText,
   BotMessageSquare,
   Award,
-  Sparkles,
   Receipt
 } from 'lucide-react';
 
@@ -221,7 +221,7 @@ export const DashboardLayout: React.FC = () => {
     { name: 'Reminders', path: '/reminders', icon: BellRing, section: 'reminders' as Section },
     { name: 'Groups', path: '/groups', icon: MessagesSquare, section: 'groups' as Section },
     { name: 'Voice Notes', path: '/voice-notes', icon: Mic, permission: PERMISSIONS.VOICE_NOTES_READ, section: 'voice_notes' as Section },
-    { name: 'Connect Claude', path: '/connect-claude', icon: Sparkles },
+    { name: 'Connect Claude', path: '/connect-claude', icon: ClaudeIcon },
     { name: 'Settings', path: '/settings/members', icon: Settings, permission: PERMISSIONS.WORKSPACE_MEMBERS_READ },
     { name: 'WhatsApp Bots', path: '/platform/whatsapp-bots', icon: Bot, platformOnly: true },
     { name: 'Workspaces', path: '/platform/workspaces', icon: Building2, platformOnly: true },

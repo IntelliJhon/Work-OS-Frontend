@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Copy, KeyRound, Loader2, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { Check, Copy, KeyRound, Loader2, Plus, Trash2 } from 'lucide-react';
+import { ClaudeIcon } from '../../components/icons/ClaudeIcon';
 import { apiClient } from '../../services/api/client';
 import { useToast } from '../../components/ui/Toast';
 import { useConfirm } from '../../components/ui/ConfirmDialog';
@@ -56,7 +57,7 @@ const ConnectClaudePage: React.FC = () => {
   return (
     <div className="space-y-5 max-w-3xl">
       <div className="flex items-start gap-3">
-        <span className="p-2 rounded-xl bg-orange-500/10 text-orange-600 border border-orange-500/20"><Sparkles className="w-5 h-5" /></span>
+        <span className="p-2 rounded-xl bg-orange-500/10 text-orange-600 border border-orange-500/20"><ClaudeIcon className="w-5 h-5" /></span>
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground">Connect Claude</h1>
           <p className="text-xs text-muted-foreground mt-1">
