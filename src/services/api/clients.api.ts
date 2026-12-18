@@ -55,6 +55,9 @@ export interface ClientUser {
   commentAuthor?: string | null;
   commentUpdatedAt?: string | null;
   facebookDetails?: string;
+  whatsappNumber?: string;
+  onboardedAt?: string | null;
+  onboardedBy?: string | null;
   documents?: ClientDocument[];
   documentsCount?: number;
 }
@@ -271,6 +274,8 @@ export const clientsApi = {
     return data;
   },
 
+  sendOnboardingCompleted: async (clientId: string, phone: string, again: boolean) =>
+    (await apiClient.post<{ success: boolean; whatsappNumber: string; onboardedAt: string; onboardedBy: string | null }>(`/clients/${clientId}/onboarding-completed`, { phone, again })).data,
   saveFacebookDetails: async (clientId: string, facebookDetails: string) =>
     (await apiClient.post<{ success: boolean; facebookDetails: string }>(`/clients/${clientId}/facebook`, { facebookDetails })).data,
 

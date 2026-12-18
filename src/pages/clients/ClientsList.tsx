@@ -14,6 +14,7 @@ import WalletTopUpModal, { type TopUpTarget } from './WalletTopUpModal';
 import RechargeHistoryModal from './RechargeHistoryModal';
 import TaskBalanceCell from './TaskBalanceCell';
 import FacebookDetailsModal from './FacebookDetailsModal';
+import OnboardingCompletedModal from './OnboardingCompletedModal';
 import { CategoryFilterBar, CategoryLine, ClientCategoryFields } from './ClientCategory';
 import {
   NO_CATEGORY_FILTER, categoryPayload, matchesCategoryFilter, useCategorySuggestions, type CategoryFilter, type ClientCategory,
@@ -118,6 +119,7 @@ export const ClientsList: React.FC = () => {
   const [enquiryCatFilter, setEnquiryCatFilter] = useState<CategoryFilter>(NO_CATEGORY_FILTER);
   const [editingOnboardedClient, setEditingOnboardedClient] = useState<ClientUser | null>(null);
   const [facebookClient, setFacebookClient] = useState<{ id: string; name: string; details: string } | null>(null);
+  const [onboardingClient, setOnboardingClient] = useState<{ id: string; name: string; number: string; sentAt: string | null } | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [editingOnboardingClient, setEditingOnboardingClient] = useState<OnboardingClient | null>(null);
 
@@ -1033,6 +1035,7 @@ export const ClientsList: React.FC = () => {
                     <th className="px-5 py-3.5 text-[10px] font-black uppercase text-slate-500 dark:text-zinc-400 tracking-wider text-center">Status</th>
                     <th className="px-5 py-3.5 text-[10px] font-black uppercase text-slate-500 dark:text-zinc-400 tracking-wider text-center">Docs</th>
                     <th className="px-5 py-3.5 text-[10px] font-black uppercase text-slate-500 dark:text-zinc-400 tracking-wider">Facebook Account Details</th>
+                    <th className="px-5 py-3.5 text-[10px] font-black uppercase text-slate-500 dark:text-zinc-400 tracking-wider text-center" title="Send the client the WhatsApp message that their onboarding is complete">Onboarding</th>
                     <th className="px-5 py-3.5 text-[10px] font-black uppercase text-slate-500 dark:text-zinc-400 tracking-wider">Important Remark</th>
                     <th className="px-5 py-3.5 text-[10px] font-black uppercase text-slate-500 dark:text-zinc-400 tracking-wider text-right">Actions</th>
                   </tr>
@@ -1242,6 +1245,29 @@ export const ClientsList: React.FC = () => {
                               <Edit2 className="w-3.5 h-3.5" />
                             </button>
                           </div>
+                        </td>
+
+                        <td className="px-5 py-4 align-middle text-center">
+                          {client.onboardedAt ? (
+                            <button
+                              type="button"
+                              onClick={() => setOnboardingClient({ id: client.id, name: fullName, number: client.whatsappNumber || '', sentAt: client.onboardedAt || null })}
+                              className="inline-flex flex-col items-center px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900 text-[11px] font-semibold whitespace-nowrap cursor-pointer hover:bg-emerald-100"
+                              title={`Sent${client.onboardedBy ? ` by ${client.onboardedBy}` : ''} to ${client.whatsappNumber || ''}. Click to see or send again.`}
+                            >
+                              <span>✅ Onboarded</span>
+                              <span className="text-[10px] font-normal">{new Date(client.onboardedAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setOnboardingClient({ id: client.id, name: fullName, number: client.whatsappNumber || '', sentAt: null })}
+                              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold whitespace-nowrap cursor-pointer"
+                              title="WhatsApp the client that verification and onboarding are complete"
+                            >
+                              Onboarding Completed
+                            </button>
+                          )}
                         </td>
 
                         <td className="px-5 py-4 align-middle">
@@ -1880,6 +1906,21 @@ export const ClientsList: React.FC = () => {
             queryClient.setQueryData(['clients-list'], (old: any) =>
               old?.users ? { ...old, users: old.users.map((u: ClientUser) => (u.id === clientId ? { ...u, facebookDetails: details } : u)) } : old);
             setFacebookClient(null);
+          }}
+        />
+      )}
+
+      {onboardingClient && (
+        <OnboardingCompletedModal
+          clientId={onboardingClient.id}
+          clientName={onboardingClient.name}
+          initialNumber={onboardingClient.number}
+          alreadySentAt={onboardingClient.sentAt}
+          onClose={() => setOnboardingClient(null)}
+          onSent={(clientId, r) => {
+            queryClient.setQueryData(['clients-list'], (old: any) =>
+              old?.users ? { ...old, users: old.users.map((u: ClientUser) => (u.id === clientId ? { ...u, ...r } : u)) } : old);
+            setOnboardingClient(null);
           }}
         />
       )}
