@@ -54,6 +54,7 @@ import {
   MessageSquareText,
   BotMessageSquare,
   Award,
+  Sparkles,
   Receipt
 } from 'lucide-react';
 
@@ -220,6 +221,7 @@ export const DashboardLayout: React.FC = () => {
     { name: 'Reminders', path: '/reminders', icon: BellRing, section: 'reminders' as Section },
     { name: 'Groups', path: '/groups', icon: MessagesSquare, section: 'groups' as Section },
     { name: 'Voice Notes', path: '/voice-notes', icon: Mic, permission: PERMISSIONS.VOICE_NOTES_READ, section: 'voice_notes' as Section },
+    { name: 'Connect Claude', path: '/connect-claude', icon: Sparkles },
     { name: 'Settings', path: '/settings/members', icon: Settings, permission: PERMISSIONS.WORKSPACE_MEMBERS_READ },
     { name: 'WhatsApp Bots', path: '/platform/whatsapp-bots', icon: Bot, platformOnly: true },
     { name: 'Workspaces', path: '/platform/workspaces', icon: Building2, platformOnly: true },

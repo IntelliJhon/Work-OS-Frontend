@@ -44,6 +44,7 @@ const CampaignsPage = lazyPage(() => import('../../pages/campaigns/CampaignsPage
 const DirectSmsPage = lazyPage(() => import('../../pages/directsms/DirectSmsPage'));
 const AgentPage = lazyPage(() => import('../../pages/agent/AgentPage'));
 const IncentivesPage = lazyPage(() => import('../../pages/incentives/IncentivesPage'));
+const ConnectClaudePage = lazyPage(() => import('../../pages/connect-claude/ConnectClaudePage'));
 const BillingPage = lazyPage(() => import('../../pages/billing/BillingPage'));
 const OnboardedClients = lazyPage(() => import('../../pages/clients/ClientsList'));
 const EmployeesPage = lazyPage(() => import('../../pages/employees/EmployeesPage'));
@@ -118,6 +119,7 @@ export const AppRouter: React.FC = () => {
               <Route path="/directsms" element={<DirectSmsPage />} />
               <Route path="/agent" element={<AgentPage />} />
               <Route path="/incentives" element={<IncentivesPage />} />
+              <Route path="/connect-claude" element={<ConnectClaudePage />} />
               <Route path="/onboarded-clients" element={<OnboardedClients />} />
               <Route path="/employees" element={<EmployeesPage />} />
               <Route path="/complaints" element={<ComplaintsPage />} />
