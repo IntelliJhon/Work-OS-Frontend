@@ -1248,7 +1248,14 @@ export const ClientsList: React.FC = () => {
                         </td>
 
                         <td className="px-5 py-4 align-middle text-center">
-                          {client.onboardedAt ? (
+                          {client.onboardingExisting ? (
+                            <span
+                              className="inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 border border-slate-200 dark:border-zinc-700 text-[11px] font-semibold whitespace-nowrap"
+                              title="Onboarded before the Onboarding Completed button was added, so no message is sent"
+                            >
+                              ✔ Existing client
+                            </span>
+                          ) : client.onboardedAt ? (
                             <button
                               type="button"
                               onClick={() => setOnboardingClient({ id: client.id, name: fullName, number: client.whatsappNumber || '', sentAt: client.onboardedAt || null })}

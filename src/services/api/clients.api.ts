@@ -58,6 +58,7 @@ export interface ClientUser {
   whatsappNumber?: string;
   onboardedAt?: string | null;
   onboardedBy?: string | null;
+  onboardingExisting?: boolean;
   documents?: ClientDocument[];
   documentsCount?: number;
 }
