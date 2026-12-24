@@ -302,7 +302,7 @@ const CampaignsPage: React.FC = () => {
   const report = useMutation({
     mutationFn: async (s: CampaignSequence) => {
       const [data, { downloadCampaignReport }] = await Promise.all([campaignsApi.report(s.id), import('./campaignReport')]);
-      downloadCampaignReport(data);
+      await downloadCampaignReport(data);
     },
     onSuccess: (_r, s) => { toast.success(`${s.category} report downloaded.`, 'Campaigns'); refresh(); },
     onError: (err) => toast.error(apiError(err, 'Could not make the report.'), 'Campaigns'),
