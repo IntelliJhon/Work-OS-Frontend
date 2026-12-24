@@ -2,13 +2,13 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Loader2, Megaphone, Pause, Play, Plus, Square, Trash2, UserPlus, Users, X } from 'lucide-react';
+import { AlertTriangle, Loader2, Megaphone, Pause, Play, Plus, Square, Trash2, Upload, UserPlus, Users, X } from 'lucide-react';
 import { useToast } from '../../components/ui/Toast';
 import { useConfirm } from '../../components/ui/ConfirmDialog';
 import { formatPhone } from '../../services/api/workspaceClients';
 import {
   CAMPAIGN_PARAMS, PARAM_LABELS, STOP_LABELS, campaignsApi,
-  type CampaignEnrolment, type CampaignParam, type CampaignSequence, type CampaignStep, type StopReason, type TemplateSet,
+  type CampaignEnrolment, type CampaignParam, type CampaignSequence, type CampaignStep, type StepHeaderType, type StopReason, type TemplateSet,
 } from '../../services/api/campaigns';
 import { DEFAULT_CATEGORIES } from '../clients/clientCategory.utils';
 
@@ -24,6 +24,36 @@ const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('en-IN'
 const DEFAULT_DAYS = [1, 3, 7, 15, 30];
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
 
+// ── The video or image a template starts with ──
+const StepMedia: React.FC<{ type: StepHeaderType; url: string | null; index: number; onChange: (url: string | null) => void; onBusy: (busy: boolean) => void }> = ({ type, url, index, onChange, onBusy }) => {
+  const { toast } = useToast();
+  const upload = useMutation({
+    mutationFn: campaignsApi.uploadMedia,
+    onMutate: () => onBusy(true),
+    onSettled: () => onBusy(false),
+    onSuccess: (r) => { if (r.type === type) onChange(r.url); else toast.error(`This template needs ${type === 'video' ? 'a video' : 'an image'}.`, 'Campaigns'); },
+    onError: (err) => toast.error(apiError(err, 'Could not upload the file.'), 'Campaigns'),
+  });
+  return (
+    <div className="col-span-full flex flex-wrap items-center gap-3 rounded-lg bg-muted/50 p-2.5 text-[11px]">
+      {url && (type === 'video'
+        ? <video src={url} controls preload="metadata" className="h-28 rounded-lg bg-black" aria-label={`Video of message ${index + 1}`} />
+        : <img src={url} alt={`Image of message ${index + 1}`} className="h-28 rounded-lg" />)}
+      <div className="space-y-1.5 min-w-0 flex-1">
+        <p className={url ? 'text-muted-foreground' : 'font-semibold text-amber-700 dark:text-amber-400'}>
+          {url ? `This ${type} is sent at the top of the message.` : `This template starts with ${type === 'video' ? 'a video' : 'an image'}. Add it here, or the message can't be sent.`}
+        </p>
+        <label className={`${secondaryButton} w-fit !text-xs ${upload.isPending ? 'opacity-50 pointer-events-none' : ''}`}>
+          {upload.isPending ? <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Uploading…</> : <><Upload className="w-3.5 h-3.5" /> {url ? `Change ${type}` : `Add ${type}`}</>}
+          <input type="file" accept={type === 'video' ? 'video/mp4' : 'image/jpeg,image/png'} className="sr-only" disabled={upload.isPending} aria-label={`${type === 'video' ? 'Video' : 'Image'} for message ${index + 1}`}
+            onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) upload.mutate(f); }} />
+        </label>
+        <p className="text-muted-foreground">{type === 'video' ? 'MP4, up to 16 MB' : 'JPG or PNG, up to 5 MB'}</p>
+      </div>
+    </div>
+  );
+};
+
 // ── Edit a sequence ──
 const SequenceForm: React.FC<{ initial: CampaignSequence | null; onClose: () => void; onSaved: () => void }> = ({ initial, onClose, onSaved }) => {
   const { toast } = useToast();
@@ -31,12 +61,15 @@ const SequenceForm: React.FC<{ initial: CampaignSequence | null; onClose: () => 
   const [active, setActive] = useState(initial?.active ?? false);
   const [monthly, setMonthly] = useState(initial ? initial.repeatEveryDays != null : true);
   const [steps, setSteps] = useState<CampaignStep[]>(initial?.steps.length
-    ? initial.steps.map((s) => ({ day: s.day, templateName: s.templateName, language: s.language, params: s.params }))
+    ? initial.steps.map((s) => ({ day: s.day, templateName: s.templateName, language: s.language, params: s.params, headerType: s.headerType, headerUrl: s.headerUrl }))
     : DEFAULT_DAYS.map((d) => ({ day: d, templateName: '', language: 'en', params: ['name'] })));
+  const [uploading, setUploading] = useState(0);
   const setStep = (i: number, patch: Partial<CampaignStep>) => setSteps((list) => list.map((s, j) => (j === i ? { ...s, ...patch } : s)));
   // Template sets from WAAU (<set>_day1 … <set>_monthly); picking one fills in the messages
   const { data: sets = [], isLoading: setsLoading, isError: setsError } = useQuery({ queryKey: ['campaigns', 'template-sets'], queryFn: campaignsApi.templateSets, staleTime: 5 * 60_000 });
-  const statusOf = useMemo(() => new Map(sets.flatMap((s) => s.steps.map((st) => [st.templateName, st.status] as const))), [sets]);
+  // Every WAAU template: its status, how many variables it has and whether it starts with a video or image
+  const { data: templates = [], isLoading: templatesLoading, isError: templatesError } = useQuery({ queryKey: ['campaigns', 'templates'], queryFn: campaignsApi.templates, staleTime: 60_000 });
+  const templateOf = (s: CampaignStep) => templates.find((t) => t.name === s.templateName && t.language === s.language) ?? templates.find((t) => t.name === s.templateName);
   const currentSet = useMemo(() => sets.find((s) => steps.length > 0 && steps.every((st) => s.steps.some((x) => x.templateName === st.templateName)))?.name ?? '', [sets, steps]);
   const pickSet = (name: string) => {
     const set: TemplateSet | undefined = sets.find((s) => s.name === name);
@@ -91,16 +124,22 @@ const SequenceForm: React.FC<{ initial: CampaignSequence | null; onClose: () => 
           <div className="space-y-2">
             <p className="text-xs font-semibold text-foreground">Messages (approved WAAU template names)</p>
             <p className="text-[11px] text-muted-foreground">Each template should have the buttons <b>Interested</b>, <b>Not interested</b> and <b>Book a demo</b>. "Variables" fill the template's {'{{1}}, {{2}}'}… in order.</p>
-            {steps.map((s, i) => (
+            <datalist id="cp-templates">{[...new Set(templates.map((t) => t.name))].map((n) => <option key={n} value={n} />)}</datalist>
+            {steps.map((s, i) => {
+              const t = templateOf(s);
+              const media = t?.header === 'video' || t?.header === 'image' ? t.header : null;
+              return (
               <div key={i} className="grid grid-cols-[4.5rem_1fr_auto] sm:grid-cols-[5rem_1fr_12rem_auto] gap-2 items-start rounded-xl border border-border p-2.5">
                 <label className="text-[11px] text-muted-foreground">Day
                   <input type="number" min={1} max={365} value={s.day} onChange={(e) => setStep(i, { day: Number(e.target.value) })} className={`${inputClass} mt-0.5`} aria-label={`Day of message ${i + 1}`} />
                 </label>
                 <label className="text-[11px] text-muted-foreground">Template name
-                  <input value={s.templateName} onChange={(e) => setStep(i, { templateName: e.target.value.toLowerCase().replace(/\s+/g, '_') })} placeholder={suggestName(s.day)} className={`${inputClass} mt-0.5 font-mono`} aria-label={`Template of message ${i + 1}`} />
+                  <input list="cp-templates" value={s.templateName} onChange={(e) => setStep(i, { templateName: e.target.value.toLowerCase().replace(/\s+/g, '_') })} placeholder={suggestName(s.day)} className={`${inputClass} mt-0.5 font-mono`} aria-label={`Template of message ${i + 1}`} />
                   {s.templateName && (
-                    <span className={`mt-1 inline-block text-[10px] font-semibold ${statusOf.get(s.templateName) === 'APPROVED' ? 'text-emerald-700 dark:text-emerald-400' : statusOf.get(s.templateName) ? 'text-amber-700 dark:text-amber-400' : 'text-red-600 dark:text-red-400'}`}>
-                      {statusOf.get(s.templateName) === 'APPROVED' ? 'Approved' : statusOf.get(s.templateName) ? `${statusOf.get(s.templateName)!.charAt(0)}${statusOf.get(s.templateName)!.slice(1).toLowerCase()} — not sent until approved` : 'Not found in WAAU'}
+                    <span className={`mt-1 inline-block text-[10px] font-semibold ${t?.status === 'APPROVED' ? 'text-emerald-700 dark:text-emerald-400' : t || templatesLoading || templatesError ? 'text-amber-700 dark:text-amber-400' : 'text-red-600 dark:text-red-400'}`}>
+                      {t ? t.status === 'APPROVED' ? 'Approved' : `${t.status.charAt(0)}${t.status.slice(1).toLowerCase()} — not sent until approved`
+                        : templatesLoading ? 'Checking…' : templatesError ? 'Could not check with WAAU' : 'Not found in WAAU'}
+                      {t && t.variables === 0 ? ' · no variables needed' : ''}
                       {s.language && s.language !== 'en' ? ` · ${s.language === 'ml' ? 'Malayalam' : s.language}` : ''}
                     </span>
                   )}
@@ -111,8 +150,10 @@ const SequenceForm: React.FC<{ initial: CampaignSequence | null; onClose: () => 
                   </select>
                 </label>
                 <button type="button" onClick={() => setSteps((list) => list.filter((_, j) => j !== i))} aria-label={`Remove message ${i + 1}`} className="mt-5 p-2 rounded-lg text-muted-foreground hover:text-red-600 hover:bg-red-500/10 cursor-pointer"><Trash2 className="w-4 h-4" /></button>
+                {media && <StepMedia type={media} url={s.headerType === media ? s.headerUrl ?? null : null} index={i} onChange={(headerUrl) => setStep(i, { headerType: headerUrl ? media : null, headerUrl })} onBusy={(b) => setUploading((n) => n + (b ? 1 : -1))} />}
               </div>
-            ))}
+              );
+            })}
             <button type="button" onClick={() => setSteps((list) => [...list, { day: (list[list.length - 1]?.day ?? 0) + 30, templateName: '', language: 'en', params: ['name'] }])} className={secondaryButton}><Plus className="w-4 h-4" /> Add message</button>
           </div>
 
@@ -147,7 +188,7 @@ const SequenceForm: React.FC<{ initial: CampaignSequence | null; onClose: () => 
 
           <div className="sticky bottom-0 -mx-5 px-5 py-4 bg-card border-t border-border flex justify-end gap-2">
             <button type="button" onClick={onClose} className={secondaryButton}>Cancel</button>
-            <button type="submit" disabled={save.isPending || !category.trim()} className={primaryButton}>{save.isPending && <Loader2 className="w-4 h-4 animate-spin" />} Save</button>
+            <button type="submit" disabled={save.isPending || uploading > 0 || !category.trim()} className={primaryButton}>{save.isPending && <Loader2 className="w-4 h-4 animate-spin" />} Save</button>
           </div>
         </form>
       </div>

@@ -12,7 +12,10 @@ export const STOP_LABELS: Record<StopReason, string> = {
   converted: 'Converted', lost: 'Lost', removed: 'Removed', manual: 'Stopped by staff', finished: 'Sequence finished',
 };
 
-export interface CampaignStep { id?: string; day: number; templateName: string; language: string; params: CampaignParam[] }
+export type StepHeaderType = 'video' | 'image';
+// headerUrl: the video or image sent at the top of the message (templates that start with one)
+export interface CampaignStep { id?: string; day: number; templateName: string; language: string; params: CampaignParam[]; headerType?: StepHeaderType | null; headerUrl?: string | null }
+export interface CampaignTemplate { name: string; language: string; status: string; variables: number; header: string | null; buttons: string[] }
 export interface CampaignSequence {
   id: string;
   category: string;
@@ -59,6 +62,12 @@ export const campaignsApi = {
     (id ? await apiClient.put<{ data: CampaignSequence }>(`${base}/${id}`, input) : await apiClient.post<{ data: CampaignSequence }>(base, input)).data.data,
   remove: async (id: string) => (await apiClient.delete(`${base}/${id}`)).data,
   templateSets: async () => (await apiClient.get<{ data: TemplateSet[] }>(`${base}/template-sets`, { timeout: 60_000 })).data.data,
+  templates: async () => (await apiClient.get<{ data: CampaignTemplate[] }>(`${base}/templates`, { timeout: 60_000 })).data.data,
+  uploadMedia: async (file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return (await apiClient.post<{ data: { type: StepHeaderType; url: string } }>(`${base}/media`, form, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 180_000 })).data.data;
+  },
   preview: async (category: string) => (await apiClient.get<{ data: CampaignPreview }>(`${base}/preview`, { params: { category } })).data.data,
   enrolExisting: async (id: string) => (await apiClient.post<{ data: { enrolled: number; checked: number } }>(`${base}/${id}/enrol-existing`)).data.data,
   enrolments: async (filter: { sequenceId?: string; status?: string; refId?: string }) => {
