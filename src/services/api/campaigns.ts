@@ -53,6 +53,17 @@ export interface CampaignPreview {
   willJoin: number;
   contacts: { kind: 'lead' | 'enquiry'; id: string; name: string; company: string | null; phone: string; subcategory: string | null; skip: string | null }[];
 }
+export interface CampaignReportContact {
+  name: string | null; company: string | null; phone: string; category: string | null; subcategory: string | null; kind: 'lead' | 'enquiry';
+  status: CampaignEnrolment['status']; stopReason: StopReason | null; messagesSent: number; lastTemplate: string | null; lastSentAt: string | null; nextSendAt: string | null;
+  // unknown: WAAU counts deliveries per send, not always per number
+  delivery: 'delivered' | 'failed' | 'unknown' | 'not_sent'; error: string | null; answer: string | null; answeredAt: string | null;
+}
+export interface CampaignReport {
+  category: string; active: boolean; createdAt: string;
+  messages: { sent: number; delivered: number; read: number; failed: number };
+  contacts: CampaignReportContact[];
+}
 export interface SequenceInput { category: string; active: boolean; repeatEveryDays: number | null; steps: CampaignStep[] }
 
 const base = '/campaigns';
@@ -69,6 +80,7 @@ export const campaignsApi = {
     return (await apiClient.post<{ data: { type: StepHeaderType; url: string } }>(`${base}/media`, form, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 180_000 })).data.data;
   },
   preview: async (category: string) => (await apiClient.get<{ data: CampaignPreview }>(`${base}/preview`, { params: { category } })).data.data,
+  report: async (id: string) => (await apiClient.get<{ data: CampaignReport }>(`${base}/${id}/report`, { timeout: 60_000 })).data.data,
   enrolExisting: async (id: string) => (await apiClient.post<{ data: { enrolled: number; checked: number } }>(`${base}/${id}/enrol-existing`)).data.data,
   enrolments: async (filter: { sequenceId?: string; status?: string; refId?: string }) => {
     const params = Object.fromEntries(Object.entries(filter).filter(([, v]) => v));

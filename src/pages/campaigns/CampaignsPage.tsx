@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Loader2, Megaphone, Pause, Play, Plus, Square, Trash2, Upload, UserPlus, Users, X } from 'lucide-react';
+import { AlertTriangle, Download, Loader2, Megaphone, Pause, Play, Plus, Square, Trash2, Upload, UserPlus, Users, X } from 'lucide-react';
 import { useToast } from '../../components/ui/Toast';
 import { useConfirm } from '../../components/ui/ConfirmDialog';
 import { formatPhone } from '../../services/api/workspaceClients';
@@ -299,6 +299,14 @@ const CampaignsPage: React.FC = () => {
     onSuccess: (r, s) => { toast.success(`${r.enrolled} of ${r.checked} ${s.category} contacts joined.`, 'Campaigns'); refresh(); },
     onError: (err) => toast.error(apiError(err, 'Could not add them.'), 'Campaigns'),
   });
+  const report = useMutation({
+    mutationFn: async (s: CampaignSequence) => {
+      const [data, { downloadCampaignReport }] = await Promise.all([campaignsApi.report(s.id), import('./campaignReport')]);
+      downloadCampaignReport(data);
+    },
+    onSuccess: (_r, s) => { toast.success(`${s.category} report downloaded.`, 'Campaigns'); refresh(); },
+    onError: (err) => toast.error(apiError(err, 'Could not make the report.'), 'Campaigns'),
+  });
   const remove = useMutation({
     mutationFn: (s: CampaignSequence) => campaignsApi.remove(s.id),
     onSuccess: () => { toast.success('Campaign deleted.', 'Campaigns'); refresh(); },
@@ -341,8 +349,11 @@ const CampaignsPage: React.FC = () => {
                           {s.steps.map((st) => `Day ${st.day}`).join(' · ')}{s.repeatEveryDays ? ' · then monthly' : ''}
                         </p>
                       </div>
-                      {isAdmin && (
-                        <div className="flex flex-wrap gap-2">
+                      <div className="flex flex-wrap gap-2">
+                        <button type="button" disabled={report.isPending} onClick={() => report.mutate(s)} title="Excel file: interested, book a demo, not interested, sent and failed" className={secondaryButton}>
+                          {report.isPending && report.variables?.id === s.id ? <><Loader2 className="w-4 h-4 animate-spin" /> Preparing…</> : <><Download className="w-4 h-4" /> Download report</>}
+                        </button>
+                        {isAdmin && (<>
                           <button type="button" disabled={toggle.isPending} onClick={() => toggle.mutate(s)} className={secondaryButton}>{s.active ? <><Pause className="w-4 h-4" /> Turn off</> : <><Play className="w-4 h-4" /> Turn on</>}</button>
                           <button type="button" disabled={!s.active || enrol.isPending} title={s.active ? '' : 'Turn the campaign on first'}
                             onClick={async () => { if (await confirm({ title: `Add existing ${s.category} contacts?`, message: `Every open lead and Enquiry List contact in ${s.category} who is not in a campaign and has not opted out joins now. Their Day 1 message goes out in the next sending window.`, confirmLabel: 'Add them', cancelLabel: 'Cancel', variant: 'warning' })) enrol.mutate(s); }}
@@ -351,8 +362,8 @@ const CampaignsPage: React.FC = () => {
                           <button type="button" aria-label={`Delete ${s.category} campaign`}
                             onClick={async () => { if (await confirm({ title: `Delete the ${s.category} campaign?`, message: 'Its messages stop and its contact history is removed. Opt-outs are kept.', confirmLabel: 'Delete', cancelLabel: 'Keep it', variant: 'danger' })) remove.mutate(s); }}
                             className={`${secondaryButton} text-red-600`}><Trash2 className="w-4 h-4" /></button>
-                        </div>
-                      )}
+                        </>)}
+                      </div>
                     </div>
                     <div className="flex flex-wrap gap-2 text-xs">
                       <span className="px-2 py-1 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-semibold">Active {s.stats.active}</span>
