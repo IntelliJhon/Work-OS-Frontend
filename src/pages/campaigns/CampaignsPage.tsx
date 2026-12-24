@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Download, Loader2, Megaphone, Pause, Play, Plus, Square, Trash2, Upload, UserPlus, Users, X } from 'lucide-react';
+import { AlertTriangle, CalendarClock, CalendarX, Download, Loader2, Megaphone, Pause, Play, Plus, Square, Trash2, Upload, UserPlus, Users, X } from 'lucide-react';
 import { useToast } from '../../components/ui/Toast';
 import { useConfirm } from '../../components/ui/ConfirmDialog';
 import { formatPhone } from '../../services/api/workspaceClients';
@@ -23,6 +23,13 @@ const secondaryButton = 'flex items-center justify-center gap-2 px-3 py-2 rounde
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }) : '—');
 const DEFAULT_DAYS = [1, 3, 7, 15, 30];
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+
+// Start times: every 15 minutes in sending hours, 9 AM to 6:45 PM
+const START_TIMES = Array.from({ length: 40 }, (_, i) => `${String(9 + Math.floor(i / 4)).padStart(2, '0')}:${String((i % 4) * 15).padStart(2, '0')}`);
+const timeLabel = (t: string) => new Date(`2000-01-01T${t}`).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true });
+const dayOf = (d: Date) => d.toLocaleDateString('en-CA');
+const clockOf = (d: Date) => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+const startLabel = (iso: string) => new Date(iso).toLocaleString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true });
 
 // ── The video or image a template starts with ──
 const StepMedia: React.FC<{ type: StepHeaderType; url: string | null; index: number; onChange: (url: string | null) => void; onBusy: (busy: boolean) => void }> = ({ type, url, index, onChange, onBusy }) => {
@@ -58,7 +65,13 @@ const StepMedia: React.FC<{ type: StepHeaderType; url: string | null; index: num
 const SequenceForm: React.FC<{ initial: CampaignSequence | null; onClose: () => void; onSaved: () => void }> = ({ initial, onClose, onSaved }) => {
   const { toast } = useToast();
   const [category, setCategory] = useState(initial?.category ?? '');
-  const [active, setActive] = useState(initial?.active ?? false);
+  const [start, setStart] = useState<'off' | 'on' | 'schedule'>(initial?.active ? 'on' : initial?.startAt ? 'schedule' : 'off');
+  const [startDay, setStartDay] = useState(() => (initial?.startAt ? dayOf(new Date(initial.startAt)) : dayOf(new Date(Date.now() + 24 * 3600 * 1000))));
+  const [startTime, setStartTime] = useState(() => (initial?.startAt ? clockOf(new Date(initial.startAt)) : '10:00'));
+  const [oneTime, setOneTime] = useState(initial?.startAt ? initial.oneTime : true);
+  const [openedAt] = useState(() => Date.now());
+  const startsAt = startDay && startTime ? new Date(`${startDay}T${startTime}`) : null;
+  const startProblem = start !== 'schedule' ? null : !startsAt || Number.isNaN(startsAt.getTime()) ? 'Choose the date.' : startsAt.getTime() <= openedAt ? 'This time has already passed. Choose a later one.' : null;
   const [monthly, setMonthly] = useState(initial ? initial.repeatEveryDays != null : true);
   const [steps, setSteps] = useState<CampaignStep[]>(initial?.steps.length
     ? initial.steps.map((s) => ({ day: s.day, templateName: s.templateName, language: s.language, params: s.params, headerType: s.headerType, headerUrl: s.headerUrl }))
@@ -85,10 +98,11 @@ const SequenceForm: React.FC<{ initial: CampaignSequence | null; onClose: () => 
 
   const save = useMutation({
     mutationFn: () => campaignsApi.save(initial?.id ?? null, {
-      category: category.trim(), active, repeatEveryDays: monthly ? 30 : null,
+      category: category.trim(), active: start === 'on', repeatEveryDays: monthly ? 30 : null,
+      startAt: start === 'schedule' && startsAt ? startsAt.toISOString() : null, oneTime: start === 'schedule' && oneTime && !monthly,
       steps: steps.filter((s) => s.templateName.trim()).map((s) => ({ ...s, templateName: s.templateName.trim() })),
     }),
-    onSuccess: () => { toast.success('Campaign saved.', 'Campaigns'); onSaved(); },
+    onSuccess: (s) => { toast.success(s.startAt ? `Scheduled for ${startLabel(s.startAt)}.` : 'Campaign saved.', 'Campaigns'); onSaved(); },
     onError: (err) => toast.error(apiError(err, 'Could not save the campaign.'), 'Campaigns'),
   });
 
@@ -106,11 +120,41 @@ const SequenceForm: React.FC<{ initial: CampaignSequence | null; onClose: () => 
               <input id="cp-cat" list="cp-cats" value={category} onChange={(e) => setCategory(e.target.value)} placeholder="e.g. Healthcare" className={inputClass} />
               <datalist id="cp-cats">{Object.keys(DEFAULT_CATEGORIES).map((c) => <option key={c} value={c} />)}</datalist>
             </div>
-            <div className="space-y-2 text-sm">
-              <label className="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} className="w-4 h-4" /> <span><b>On</b> — new contacts of this category join it</span></label>
+            <div className="space-y-2 text-sm sm:pt-6">
               <label className="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked={monthly} onChange={(e) => setMonthly(e.target.checked)} className="w-4 h-4" /> <span>After the last message, send it again <b>every month</b></span></label>
             </div>
           </div>
+
+          <fieldset className="space-y-2 rounded-xl border border-border p-3 text-sm">
+            <legend className="px-1 text-xs font-semibold text-foreground">When should it start?</legend>
+            {([['off', 'Not yet', 'Save it and turn it on later'], ['on', 'Now', 'New contacts of this category join it by themselves'], ['schedule', 'On a date', 'It turns itself on, adds the contacts and sends']] as const).map(([v, title, hint]) => (
+              <label key={v} className="flex items-start gap-2 cursor-pointer">
+                <input type="radio" name="cp-start" checked={start === v} onChange={() => setStart(v)} className="w-4 h-4 mt-0.5" />
+                <span><b>{title}</b> <span className="text-muted-foreground">– {hint}</span></span>
+              </label>
+            ))}
+            {start === 'schedule' && (
+              <div className="space-y-2.5 rounded-lg bg-muted/50 p-3">
+                <div className="flex flex-wrap gap-3">
+                  <label className="text-[11px] text-muted-foreground">Date
+                    <input type="date" value={startDay} min={dayOf(new Date())} onChange={(e) => setStartDay(e.target.value)} className={`${inputClass} mt-0.5`} />
+                  </label>
+                  <label className="text-[11px] text-muted-foreground">Time
+                    <select value={startTime} onChange={(e) => setStartTime(e.target.value)} className={`${inputClass} mt-0.5`}>
+                      {(START_TIMES.includes(startTime) ? START_TIMES : [startTime, ...START_TIMES]).map((t) => <option key={t} value={t}>{timeLabel(t)}</option>)}
+                    </select>
+                  </label>
+                </div>
+                {startProblem
+                  ? <p role="alert" className="text-xs font-semibold text-red-600 dark:text-red-400">{startProblem}</p>
+                  : <p className="text-[11px] text-muted-foreground">Everyone in the category at that time gets the first message. The WhatsApp templates must already be approved.</p>}
+                <label className={`flex items-start gap-2 text-xs ${monthly ? 'opacity-60' : 'cursor-pointer'}`}>
+                  <input type="checkbox" checked={oneTime && !monthly} disabled={monthly} onChange={(e) => setOneTime(e.target.checked)} className="w-4 h-4" />
+                  <span><b>One time only</b> – it turns itself off after sending, and contacts added later don't get it.{monthly ? ' To use this, untick “every month” above.' : ''}</span>
+                </label>
+              </div>
+            )}
+          </fieldset>
 
           <div className="space-y-1.5">
             <label htmlFor="cp-set" className="text-xs font-semibold text-foreground">Template set (from WAAU)</label>
@@ -167,7 +211,7 @@ const SequenceForm: React.FC<{ initial: CampaignSequence | null; onClose: () => 
                   <p className="text-[11px] text-muted-foreground">
                     {preview.total === 0
                       ? `No Enquiry List contacts or open leads have the category "${debounced}" yet. Set it on them (Clients → Enquiry List, or Leads) and they show here.`
-                      : <><b className="text-foreground">{preview.willJoin}</b> of {preview.total} will get the messages ({initial ? 'new ones join automatically; use “Add existing contacts” for these' : 'after you save, turn it on and use “Add existing contacts”'}).</>}
+                      : <><b className="text-foreground">{preview.willJoin}</b> of {preview.total} will get the messages ({start === 'schedule' ? 'added by themselves at the start time' : initial ? 'new ones join automatically; use “Add existing contacts” for these' : 'after you save, turn it on and use “Add existing contacts”'}).</>}
                   </p>
                   {preview.total > 0 && (
                     <ul className="rounded-xl border border-border divide-y divide-border max-h-56 overflow-y-auto text-xs">
@@ -188,7 +232,7 @@ const SequenceForm: React.FC<{ initial: CampaignSequence | null; onClose: () => 
 
           <div className="sticky bottom-0 -mx-5 px-5 py-4 bg-card border-t border-border flex justify-end gap-2">
             <button type="button" onClick={onClose} className={secondaryButton}>Cancel</button>
-            <button type="submit" disabled={save.isPending || uploading > 0 || !category.trim()} className={primaryButton}>{save.isPending && <Loader2 className="w-4 h-4 animate-spin" />} Save</button>
+            <button type="submit" disabled={save.isPending || uploading > 0 || !category.trim() || !!startProblem} className={primaryButton}>{save.isPending && <Loader2 className="w-4 h-4 animate-spin" />} {start === 'schedule' ? 'Schedule' : 'Save'}</button>
           </div>
         </form>
       </div>
@@ -225,7 +269,9 @@ const Contacts: React.FC<{ sequence: CampaignSequence; isAdmin: boolean }> = ({ 
         <div className="space-y-2 py-1">
           <p className="text-xs text-muted-foreground">
             Nobody has joined yet.{' '}
-            {sequence.active
+            {sequence.startAt
+              ? <>The ones below are added by themselves on {startLabel(sequence.startAt)}.</>
+              : sequence.active
               ? <>New leads and enquiries in {sequence.category} join automatically; press <b>Add existing contacts</b> for the ones below.</>
               : <>Turn the campaign <b>on</b>, then press <b>Add existing contacts</b> to add the ones below.</>}
           </p>
@@ -290,8 +336,9 @@ const CampaignsPage: React.FC = () => {
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['campaigns'] });
 
   const toggle = useMutation({
-    mutationFn: (s: CampaignSequence) => campaignsApi.save(s.id, { category: s.category, active: !s.active, repeatEveryDays: s.repeatEveryDays, steps: s.steps }),
-    onSuccess: (s) => { toast.success(s.active ? `${s.category} campaign is on.` : `${s.category} campaign is off.`, 'Campaigns'); refresh(); },
+    // A scheduled campaign: cancels the schedule
+    mutationFn: (s: CampaignSequence) => campaignsApi.save(s.id, { category: s.category, active: !s.active && !s.startAt, repeatEveryDays: s.repeatEveryDays, startAt: null, steps: s.steps }),
+    onSuccess: (s, before) => { toast.success(before.startAt ? `${s.category} schedule cancelled.` : s.active ? `${s.category} campaign is on.` : `${s.category} campaign is off.`, 'Campaigns'); refresh(); },
     onError: (err) => toast.error(apiError(err, 'Could not change it.'), 'Campaigns'),
   });
   const enrol = useMutation({
@@ -343,19 +390,20 @@ const CampaignsPage: React.FC = () => {
                       <div className="min-w-0">
                         <h2 className="text-base font-bold text-foreground flex items-center gap-2">
                           {s.category}
-                          <span className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold border ${s.active ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30' : 'bg-muted text-muted-foreground border-border'}`}>{s.active ? 'On' : 'Off'}</span>
+                          <span className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold border ${s.active ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30' : s.startAt ? 'bg-blue-500/10 text-blue-700 dark:text-blue-400 border-blue-500/30' : 'bg-muted text-muted-foreground border-border'}`}>{s.active ? 'On' : s.startAt ? 'Scheduled' : 'Off'}</span>
                         </h2>
                         <p className="text-xs text-muted-foreground mt-0.5">
-                          {s.steps.map((st) => `Day ${st.day}`).join(' · ')}{s.repeatEveryDays ? ' · then monthly' : ''}
+                          {s.steps.map((st) => `Day ${st.day}`).join(' · ')}{s.repeatEveryDays ? ' · then monthly' : ''}{s.oneTime ? ' · one time only' : ''}
                         </p>
+                        {s.startAt && !s.active && <p className="mt-1 text-xs font-semibold text-blue-700 dark:text-blue-400 flex items-center gap-1.5"><CalendarClock className="w-3.5 h-3.5" /> Starts {startLabel(s.startAt)}</p>}
                       </div>
                       <div className="flex flex-wrap gap-2">
                         <button type="button" disabled={report.isPending} onClick={() => report.mutate(s)} title="Excel file: interested, book a demo, not interested, sent and failed" className={secondaryButton}>
                           {report.isPending && report.variables?.id === s.id ? <><Loader2 className="w-4 h-4 animate-spin" /> Preparing…</> : <><Download className="w-4 h-4" /> Download report</>}
                         </button>
                         {isAdmin && (<>
-                          <button type="button" disabled={toggle.isPending} onClick={() => toggle.mutate(s)} className={secondaryButton}>{s.active ? <><Pause className="w-4 h-4" /> Turn off</> : <><Play className="w-4 h-4" /> Turn on</>}</button>
-                          <button type="button" disabled={!s.active || enrol.isPending} title={s.active ? '' : 'Turn the campaign on first'}
+                          <button type="button" disabled={toggle.isPending} onClick={() => toggle.mutate(s)} className={secondaryButton}>{s.startAt && !s.active ? <><CalendarX className="w-4 h-4" /> Cancel schedule</> : s.active ? <><Pause className="w-4 h-4" /> Turn off</> : <><Play className="w-4 h-4" /> Turn on</>}</button>
+                          <button type="button" disabled={!s.active || enrol.isPending} title={s.active ? '' : s.startAt ? 'They are added by themselves at the start time' : 'Turn the campaign on first'}
                             onClick={async () => { if (await confirm({ title: `Add existing ${s.category} contacts?`, message: `Every open lead and Enquiry List contact in ${s.category} who is not in a campaign and has not opted out joins now. Their Day 1 message goes out in the next sending window.`, confirmLabel: 'Add them', cancelLabel: 'Cancel', variant: 'warning' })) enrol.mutate(s); }}
                             className={secondaryButton}><UserPlus className="w-4 h-4" /> Add existing contacts</button>
                           <button type="button" onClick={() => setEditing(s)} className={secondaryButton}>Edit</button>

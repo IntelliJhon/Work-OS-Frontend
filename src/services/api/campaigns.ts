@@ -21,6 +21,10 @@ export interface CampaignSequence {
   category: string;
   active: boolean;
   repeatEveryDays: number | null;
+  // Scheduled: when it switches itself on (empty once started)
+  startAt: string | null;
+  // Only the contacts of the start get it, then it switches itself off
+  oneTime: boolean;
   steps: CampaignStep[];
   stats: {
     active: number; paused: number; stopped: Partial<Record<StopReason, number>>;
@@ -64,7 +68,7 @@ export interface CampaignReport {
   messages: { sent: number; delivered: number; read: number; failed: number };
   contacts: CampaignReportContact[];
 }
-export interface SequenceInput { category: string; active: boolean; repeatEveryDays: number | null; steps: CampaignStep[] }
+export interface SequenceInput { category: string; active: boolean; repeatEveryDays: number | null; startAt?: string | null; oneTime?: boolean; steps: CampaignStep[] }
 
 const base = '/campaigns';
 export const campaignsApi = {
