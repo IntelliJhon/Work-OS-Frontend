@@ -21,6 +21,8 @@ export interface Reminder {
   everyN: number | null;
   everyUnit: 'day' | 'week' | 'month' | null;
   dueDate: string;
+  /** The last date to pay, when it is later than the due date */
+  lastDate: string | null;
   status: ReminderStatus;
   nextNotifyAt: string | null;
   lastNotifiedAt: string | null;
@@ -59,6 +61,7 @@ export interface ReminderInput {
   everyN: number | null;
   everyUnit: 'day' | 'week' | 'month' | null;
   dueDate: string;
+  lastDate?: string | null;
   ownerId: string | null;
   shared?: boolean;
 }
@@ -76,6 +79,8 @@ export const remindersApi = {
     (await apiClient.get<{ data: { reminders: Reminder[]; isAdmin: boolean; today: string } }>('/reminders', { params: { scope } })).data.data,
   get: async (id: string): Promise<ReminderDetail> => (await apiClient.get<{ data: ReminderDetail }>(`/reminders/${id}`)).data.data,
   create: async (input: ReminderInput): Promise<Reminder> => (await apiClient.post<{ data: Reminder }>('/reminders', input)).data.data,
+  createMany: async (reminders: ReminderInput[]) =>
+    (await apiClient.post<{ data: { created: number } }>('/reminders/bulk', { reminders })).data.data,
   update: async (id: string, input: ReminderInput): Promise<Reminder> => (await apiClient.put<{ data: Reminder }>(`/reminders/${id}`, input)).data.data,
   cancel: async (id: string) => (await apiClient.post(`/reminders/${id}/cancel`)).data,
   complete: async (id: string, report: string, files: File[]) => {
@@ -93,13 +98,18 @@ export const remindersApi = {
 const dayLabel = (day: string) =>
   new Date(`${day}T00:00:00Z`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
+const daysTo = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+
 /** "Due today", "Due in 3 days", "Overdue by 2 days" */
-export function dueText(r: Pick<Reminder, 'status' | 'dueInDays'>): string {
+export function dueText(r: Pick<Reminder, 'status' | 'dueInDays' | 'dueDate' | 'lastDate'>): string {
   if (r.status === 'done') return 'Done';
   if (r.dueInDays === 0) return 'Due today';
   if (r.dueInDays === 1) return 'Due tomorrow';
   if (r.dueInDays > 1) return `Due in ${r.dueInDays} days`;
-  return `Overdue by ${-r.dueInDays} day${r.dueInDays === -1 ? '' : 's'}`;
+  const left = r.dueInDays + (r.lastDate ? daysTo(r.dueDate, r.lastDate) : 0);
+  if (left === 0) return 'Last date today';
+  if (left > 0) return `Pay within ${left} day${left === 1 ? '' : 's'}`;
+  return `Overdue by ${-left} day${left === -1 ? '' : 's'}`;
 }
 
 export const formatDue = (day: string) => dayLabel(day);

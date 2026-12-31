@@ -8,6 +8,7 @@ import { useAuthStore } from '../../store/authStore';
 import { useToast } from '../../components/ui/Toast';
 import { useConfirm } from '../../components/ui/ConfirmDialog';
 import { usersApi } from '../../services/api/users';
+import { ImportReminders } from './ImportReminders';
 import {
   CATEGORY_LABELS,
   dueText,
@@ -92,6 +93,7 @@ const ReminderForm: React.FC<{ initial?: ReminderDetail; onClose: () => void; on
   const [category, setCategory] = useState<ReminderCategory>(initial?.category ?? 'bill');
   const [amount, setAmount] = useState(initial?.amount != null ? String(initial.amount) : '');
   const [dueDate, setDueDate] = useState(initial?.dueDate ?? '');
+  const [lastDate, setLastDate] = useState(initial?.lastDate ?? '');
   const [repeat, setRepeat] = useState<ReminderRepeat>(initial?.repeat ?? 'monthly');
   const [everyN, setEveryN] = useState(String(initial?.everyN ?? 3));
   const [everyUnit, setEveryUnit] = useState<'day' | 'week' | 'month'>(initial?.everyUnit ?? 'month');
@@ -105,6 +107,7 @@ const ReminderForm: React.FC<{ initial?: ReminderDetail; onClose: () => void; on
   const problems = {
     title: title.trim().length < 2 ? 'Give it a title, e.g. "Office internet bill"' : '',
     dueDate: !dueDate ? 'Choose the due date' : '',
+    lastDate: lastDate && dueDate && lastDate < dueDate ? 'The last date must be on or after the due date' : '',
     amount: amount && (!Number.isFinite(Number(amount)) || Number(amount) < 0) ? 'Enter the amount in rupees, e.g. 4500' : '',
     everyN: repeat === 'custom' && (!Number.isInteger(Number(everyN)) || Number(everyN) < 1 || Number(everyN) > 365) ? 'Enter a number from 1 to 365' : '',
   };
@@ -113,7 +116,7 @@ const ReminderForm: React.FC<{ initial?: ReminderDetail; onClose: () => void; on
   const save = useMutation({
     mutationFn: () => {
       const input: ReminderInput = {
-        title: title.trim(), category, amount: amount ? Number(amount) : null, dueDate, repeat,
+        title: title.trim(), category, amount: amount ? Number(amount) : null, dueDate, lastDate: lastDate || null, repeat,
         everyN: repeat === 'custom' ? Number(everyN) : null, everyUnit: repeat === 'custom' ? everyUnit : null,
         ownerId: ownerId || null, notes: notes.trim() || null, shared: canShare ? shared : undefined,
       };
@@ -156,12 +159,17 @@ const ReminderForm: React.FC<{ initial?: ReminderDetail; onClose: () => void; on
             {err('dueDate')}
           </div>
           <div className="space-y-1.5">
-            <label htmlFor="rem-owner" className={labelClass}>Responsible</label>
-            <select id="rem-owner" value={ownerId} onChange={(e) => setOwnerId(e.target.value)} className={`${inputClass} [&>option]:bg-background`}>
-              {me && <option value={me.id}>Me</option>}
-              {(people as any[]).filter((p) => p.id !== me?.id).map((p) => <option key={p.id} value={p.id}>{`${p.firstName} ${p.lastName}`.trim()}</option>)}
-            </select>
+            <label htmlFor="rem-last" className={labelClass}>Last date (optional)</label>
+            <input id="rem-last" type="date" value={lastDate} min={dueDate || undefined} onChange={(e) => setLastDate(e.target.value)} className={inputClass} />
+            {err('lastDate')}
           </div>
+        </div>
+        <div className="space-y-1.5">
+          <label htmlFor="rem-owner" className={labelClass}>Responsible</label>
+          <select id="rem-owner" value={ownerId} onChange={(e) => setOwnerId(e.target.value)} className={`${inputClass} [&>option]:bg-background`}>
+            {me && <option value={me.id}>Me</option>}
+            {(people as any[]).filter((p) => p.id !== me?.id).map((p) => <option key={p.id} value={p.id}>{`${p.firstName} ${p.lastName}`.trim()}</option>)}
+          </select>
         </div>
         <div className="space-y-1.5">
           <span className={labelClass}>Repeat</span>
@@ -360,6 +368,7 @@ const ReminderDetailModal: React.FC<{ id: string; onClose: () => void; onChanged
           </div>
           <dl className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-3 text-sm">
             <div><dt className="text-[11px] text-muted-foreground">Due date</dt><dd className="font-semibold text-foreground">{formatDue(r.dueDate)}</dd></div>
+            {r.lastDate && <div><dt className="text-[11px] text-muted-foreground">Last date</dt><dd className="font-semibold text-foreground">{formatDue(r.lastDate)}</dd></div>}
             <div><dt className="text-[11px] text-muted-foreground">Amount</dt><dd className="font-semibold text-foreground">{formatAmount(r.amount) || '—'}</dd></div>
             <div><dt className="text-[11px] text-muted-foreground">Responsible</dt><dd className="font-semibold text-foreground">{r.ownerName}</dd></div>
             {r.status === 'active' && (
@@ -437,6 +446,7 @@ export const RemindersPage: React.FC = () => {
   const [scope, setScope] = useState<'mine' | 'all'>('mine');
   const [tab, setTab] = useState<Tab>('upcoming');
   const [creating, setCreating] = useState(false);
+  const [importing, setImporting] = useState(false);
   const { data, isLoading, isError, error } = useQuery({ queryKey: ['reminders', 'list', scope], queryFn: () => remindersApi.list(scope) });
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['reminders'] });
 
@@ -465,7 +475,10 @@ export const RemindersPage: React.FC = () => {
             </p>
           </div>
         </div>
-        <button type="button" onClick={() => setCreating(true)} className={primaryButton}><Plus className="w-4 h-4" /> New reminder</button>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => setImporting(true)} className={secondaryButton}><Upload className="w-4 h-4" /> Upload list</button>
+          <button type="button" onClick={() => setCreating(true)} className={primaryButton}><Plus className="w-4 h-4" /> New reminder</button>
+        </div>
       </div>
 
       {isAdmin && (
@@ -543,6 +556,7 @@ export const RemindersPage: React.FC = () => {
       )}
 
       {creating && <ReminderForm onClose={() => setCreating(false)} onSaved={(r) => { setCreating(false); refresh(); navigate(`/reminders/${r.id}`); }} />}
+      {importing && <ImportReminders onClose={() => setImporting(false)} onDone={() => { setImporting(false); refresh(); }} />}
       {openId && <ReminderDetailModal key={openId} id={openId} onClose={() => navigate('/reminders')} onChanged={refresh} />}
     </div>
   );
