@@ -2,7 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  AlertTriangle, BellRing, Check, CheckCircle2, FileText, Image as ImageIcon, Loader2, Paperclip, Pencil, Plus, Repeat, Upload, User, X,
+  AlertTriangle, BellRing, Check, CheckCircle2, FileText, Image as ImageIcon, Loader2, Lock, Paperclip, Pencil, Plus, Repeat, Upload, User, Users, X,
 } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
 import { useToast } from '../../components/ui/Toast';
@@ -24,7 +24,8 @@ import {
 
 // ─── Reminders ──────────────────────────────────────────────────────────────────
 // Bills, renewals, subscriptions, taxes. WhatsApp reminds the person responsible a day before the due date, then
-// twice a day until it is marked done with a report and proof. Admins see everyone's; others their own.
+// twice a day until it is marked done with a report and proof. Private to the person who
+// added it and the person responsible, unless it is shared with the Admins.
 
 const TIME_ZONE = 'Asia/Kolkata';
 const todayKey = () => new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE }).format(new Date());
@@ -84,7 +85,7 @@ const Modal: React.FC<{ title: string; onClose: () => void; children: React.Reac
 
 // ─── Create / edit ───────────────────────────────────────────────────────────────
 
-const ReminderForm: React.FC<{ initial?: Reminder; onClose: () => void; onSaved: (r: Reminder) => void }> = ({ initial, onClose, onSaved }) => {
+const ReminderForm: React.FC<{ initial?: ReminderDetail; onClose: () => void; onSaved: (r: Reminder) => void }> = ({ initial, onClose, onSaved }) => {
   const { toast } = useToast();
   const me = useAuthStore((s) => s.user);
   const [title, setTitle] = useState(initial?.title ?? '');
@@ -96,6 +97,8 @@ const ReminderForm: React.FC<{ initial?: Reminder; onClose: () => void; onSaved:
   const [everyUnit, setEveryUnit] = useState<'day' | 'week' | 'month'>(initial?.everyUnit ?? 'month');
   const [ownerId, setOwnerId] = useState(initial?.ownerId ?? me?.id ?? '');
   const [notes, setNotes] = useState(initial?.notes ?? '');
+  const [shared, setShared] = useState(initial?.shared ?? false);
+  const canShare = initial ? initial.canShare : true;
   const [tried, setTried] = useState(false);
   const { data: people = [] } = useQuery({ queryKey: ['users', 'all-members'], queryFn: () => usersApi.list({ limit: 200 }), staleTime: 60_000 });
 
@@ -112,7 +115,7 @@ const ReminderForm: React.FC<{ initial?: Reminder; onClose: () => void; onSaved:
       const input: ReminderInput = {
         title: title.trim(), category, amount: amount ? Number(amount) : null, dueDate, repeat,
         everyN: repeat === 'custom' ? Number(everyN) : null, everyUnit: repeat === 'custom' ? everyUnit : null,
-        ownerId: ownerId || null, notes: notes.trim() || null,
+        ownerId: ownerId || null, notes: notes.trim() || null, shared: canShare ? shared : undefined,
       };
       return initial ? remindersApi.update(initial.id, input) : remindersApi.create(input);
     },
@@ -194,6 +197,24 @@ const ReminderForm: React.FC<{ initial?: Reminder; onClose: () => void; onSaved:
         <div className="space-y-1.5">
           <label htmlFor="rem-notes" className={labelClass}>Notes (optional)</label>
           <textarea id="rem-notes" rows={2} value={notes} maxLength={2000} onChange={(e) => setNotes(e.target.value)} placeholder="Account number, where to pay, contact…" className={`${inputClass} resize-none`} />
+        </div>
+        <div className="space-y-1.5">
+          <span className={labelClass}>Who can see it</span>
+          <div role="radiogroup" aria-label="Who can see it" className="flex flex-wrap gap-2">
+            {([false, true]).map((v) => (
+              <button
+                key={String(v)} type="button" role="radio" aria-checked={shared === v} disabled={!canShare} onClick={() => setShared(v)}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${shared === v ? 'bg-blue-600 border-blue-600 text-white' : 'border-border text-muted-foreground hover:text-foreground hover:bg-muted'}`}
+              >
+                {v ? <Users className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />} {v ? 'Shared with Admins' : 'Private'}
+              </button>
+            ))}
+          </div>
+          <p className="text-[11px] text-muted-foreground">
+            {!canShare ? 'Only the person who added this reminder can change this.'
+              : shared ? 'All Admins can see it, and they are told if it is overdue.'
+                : `Only you${ownerId && ownerId !== me?.id ? ' and the responsible person' : ''} can see it. Admins are not told, even if it is overdue.`}
+          </p>
         </div>
         <p className="text-[11px] text-muted-foreground">
           WhatsApp reminds the responsible person a day before the due date, then twice a day (8 am and 8 pm) until it is marked done.
@@ -333,6 +354,9 @@ const ReminderDetailModal: React.FC<{ id: string; onClose: () => void; onChanged
           <div className="flex flex-wrap items-center gap-2">
             <StatusBadge r={r} />
             <span className="text-xs text-muted-foreground">{CATEGORY_LABELS[r.category]} · {repeatText(r)}</span>
+            <span className="flex items-center gap-1 text-xs text-muted-foreground">
+              {r.shared ? <Users className="w-3 h-3" /> : <Lock className="w-3 h-3" />} {r.shared ? 'Shared with Admins' : 'Private'}
+            </span>
           </div>
           <dl className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-3 text-sm">
             <div><dt className="text-[11px] text-muted-foreground">Due date</dt><dd className="font-semibold text-foreground">{formatDue(r.dueDate)}</dd></div>
@@ -344,7 +368,8 @@ const ReminderDetailModal: React.FC<{ id: string; onClose: () => void; onChanged
                 <dd className="text-foreground">
                   {r.notifyCount ? `${r.notifyCount} sent, last ${when(r.lastNotifiedAt)}. ` : ''}
                   {r.nextNotifyAt ? `Next ${when(r.nextNotifyAt)}.` : ''}
-                  {r.escalatedAt ? ' Admins were told it is overdue.' : ''}
+                  {r.escalatedAt && r.shared ? ' Admins were told it is overdue.' : ''}
+                  {r.escalatedAt && !r.shared && r.createdBy !== r.ownerId && r.createdByName ? ` ${r.createdByName} was told it is overdue.` : ''}
                 </dd>
               </div>
             )}
@@ -436,7 +461,7 @@ export const RemindersPage: React.FC = () => {
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-foreground">Reminders</h1>
             <p className="text-xs text-muted-foreground mt-1 max-w-xl">
-              Bills, renewals and other payments. WhatsApp reminds the person responsible a day before, then twice a day until it is marked done with proof.
+              Bills, renewals and other payments. WhatsApp reminds the person responsible a day before, then twice a day until it is marked done with proof. A private reminder is seen only by the person who added it and the person responsible.
             </p>
           </div>
         </div>
@@ -448,7 +473,7 @@ export const RemindersPage: React.FC = () => {
           {(['mine', 'all'] as const).map((s) => (
             <button key={s} type="button" role="tab" aria-selected={scope === s} onClick={() => setScope(s)}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${scope === s ? 'bg-blue-600 text-white' : 'text-muted-foreground hover:text-foreground'}`}>
-              {s === 'mine' ? 'Mine' : 'Everyone'}
+              {s === 'mine' ? 'Mine' : 'Shared with Admins'}
             </button>
           ))}
         </div>
@@ -489,7 +514,8 @@ export const RemindersPage: React.FC = () => {
           <p className="text-sm font-semibold text-foreground mt-3">
             {tab === 'upcoming' ? 'No upcoming reminders' : tab === 'overdue' ? 'Nothing overdue' : 'Nothing done yet'}
           </p>
-          {tab === 'upcoming' && <p className="text-xs text-muted-foreground mt-1">Add your bills and renewals, and WhatsApp will remind you in time.</p>}
+          {tab === 'upcoming' && scope === 'all' && <p className="text-xs text-muted-foreground mt-1">Reminders appear here when the person who added them shares them with the Admins.</p>}
+          {tab === 'upcoming' && scope === 'mine' && <p className="text-xs text-muted-foreground mt-1">Add your bills and renewals, and WhatsApp will remind you in time.</p>}
         </div>
       ) : (
         <ul className="rounded-2xl border border-border bg-card divide-y divide-border overflow-hidden">
@@ -501,6 +527,7 @@ export const RemindersPage: React.FC = () => {
                   <p className="text-xs text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-2">
                     <span>{CATEGORY_LABELS[r.category]}</span>
                     <span className="flex items-center gap-1"><Repeat className="w-3 h-3" />{repeatText(r)}</span>
+                    {!r.shared && <span className="flex items-center gap-1"><Lock className="w-3 h-3" />Private</span>}
                     {scope === 'all' && <span className="flex items-center gap-1"><User className="w-3 h-3" />{r.ownerName}</span>}
                   </p>
                 </div>

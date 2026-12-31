@@ -11,6 +11,8 @@ export interface Reminder {
   ownerName: string;
   createdBy: string | null;
   createdByName: string | null;
+  /** true = the Admins see it too; false = only the creator and the person responsible */
+  shared: boolean;
   title: string;
   notes: string | null;
   category: ReminderCategory;
@@ -45,6 +47,7 @@ export interface ReminderDetail extends Reminder {
   proofs: ReminderProof[];
   history: (Reminder & { proofs: ReminderProof[] })[];
   members: { id: string; name: string }[];
+  canShare: boolean;
 }
 
 export interface ReminderInput {
@@ -57,6 +60,7 @@ export interface ReminderInput {
   everyUnit: 'day' | 'week' | 'month' | null;
   dueDate: string;
   ownerId: string | null;
+  shared?: boolean;
 }
 
 export const CATEGORY_LABELS: Record<ReminderCategory, string> = {
