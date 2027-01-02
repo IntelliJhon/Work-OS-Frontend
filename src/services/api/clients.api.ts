@@ -50,6 +50,8 @@ export interface ClientUser {
   conversationChannels?: { id: string; name: string; number: string; balance: number; currency: string }[];
   // WhatsApp alert to the team when its conversation wallet runs low
   lowBalanceAlert?: boolean;
+  // When the client's own payment is next due (YYYY-MM-DD); null = their WhatsApp follows the panel expiry
+  paymentDueDate?: string | null;
   crm_api_key?: string;
   comment?: string;
   commentAuthor?: string | null;
@@ -267,6 +269,8 @@ export const clientsApi = {
   setTaskAlert: async (clientId: string, on: boolean, name: string) =>
     (await apiClient.put<{ success: boolean; on: boolean }>(`/clients/${clientId}/task-alert`, { on, name })).data,
 
+  setPaymentDate: async (clientId: string, date: string | null, name: string) =>
+    (await apiClient.put<{ success: boolean; paymentDueDate: string | null }>(`/clients/${clientId}/payment-date`, { date, name })).data,
   setLowBalanceAlert: async (clientId: string, on: boolean, name: string) =>
     (await apiClient.put<{ success: boolean; on: boolean }>(`/clients/${clientId}/low-balance-alert`, { on, name })).data,
 

@@ -13,6 +13,7 @@ import { Navigate } from 'react-router-dom';
 import WalletTopUpModal, { type TopUpTarget } from './WalletTopUpModal';
 import RechargeHistoryModal from './RechargeHistoryModal';
 import TaskBalanceCell from './TaskBalanceCell';
+import { PaymentDueCell } from './PaymentDueCell';
 import FacebookDetailsModal from './FacebookDetailsModal';
 import OnboardingCompletedModal from './OnboardingCompletedModal';
 import { CategoryFilterBar, CategoryLine, ClientCategoryFields } from './ClientCategory';
@@ -1028,7 +1029,8 @@ export const ClientsList: React.FC = () => {
                   <tr className="border-b border-slate-200 dark:border-zinc-850 bg-slate-50/70 dark:bg-zinc-900/50">
                     <th className="px-5 py-3.5 text-[10px] font-black uppercase text-slate-500 dark:text-zinc-400 tracking-wider">Client User</th>
                     <th className="px-5 py-3.5 text-[10px] font-black uppercase text-slate-500 dark:text-zinc-400 tracking-wider">Account ID</th>
-                    <th className="px-5 py-3.5 text-[10px] font-black uppercase text-slate-500 dark:text-zinc-400 tracking-wider">Subscription Expiry</th>
+                    <th className="px-5 py-3.5 text-[10px] font-black uppercase text-slate-500 dark:text-zinc-400 tracking-wider">Panel Expiry</th>
+                    <th title="When the client has to pay us next. They get a WhatsApp the day before." className="px-5 py-3.5 text-[10px] font-black uppercase text-slate-500 dark:text-zinc-400 tracking-wider">Payment Due</th>
                     <th className="px-5 py-3.5 text-[10px] font-black uppercase text-slate-500 dark:text-zinc-400 tracking-wider text-right">Main wallet</th>
                     <th className="px-5 py-3.5 text-[10px] font-black uppercase text-slate-500 dark:text-zinc-400 tracking-wider text-right">Conversation wallet</th>
                     <th className="px-5 py-3.5 text-[10px] font-black uppercase text-slate-500 dark:text-zinc-400 tracking-wider text-right" title="WAAU automation tasks left of the tasks allotted (read daily)">Automation tasks</th>
@@ -1104,6 +1106,10 @@ export const ClientsList: React.FC = () => {
                           ) : (
                             <span className="text-slate-400 text-xs italic">-</span>
                           )}
+                        </td>
+
+                        <td className="px-5 py-4 align-middle">
+                          <PaymentDueCell client={client} name={fullName} />
                         </td>
 
                         <td className="px-5 py-4 align-middle text-right">
