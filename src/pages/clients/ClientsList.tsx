@@ -9,11 +9,12 @@ import {
   type ClientDocument,
   type EnquiryClient,
 } from '../../services/api/clients.api';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useSearchParams } from 'react-router-dom';
 import WalletTopUpModal, { type TopUpTarget } from './WalletTopUpModal';
 import RechargeHistoryModal from './RechargeHistoryModal';
 import TaskBalanceCell from './TaskBalanceCell';
 import { PaymentDueCell } from './PaymentDueCell';
+import ClientDetailsModal, { ReplyBadge } from './ClientDetailsModal';
 import FacebookDetailsModal from './FacebookDetailsModal';
 import OnboardingCompletedModal from './OnboardingCompletedModal';
 import { CategoryFilterBar, CategoryLine, ClientCategoryFields } from './ClientCategory';
@@ -121,6 +122,9 @@ export const ClientsList: React.FC = () => {
   const [editingOnboardedClient, setEditingOnboardedClient] = useState<ClientUser | null>(null);
   const [facebookClient, setFacebookClient] = useState<{ id: string; name: string; details: string } | null>(null);
   const [onboardingClient, setOnboardingClient] = useState<{ id: string; name: string; number: string; sentAt: string | null } | null>(null);
+  // The client whose details are open is kept in the address, so a notification can link to it
+  const [params, setParams] = useSearchParams();
+  const openClient = (id: string | null) => setParams((p) => { if (id) p.set('client', id); else p.delete('client'); return p; }, { replace: true });
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [editingOnboardingClient, setEditingOnboardingClient] = useState<OnboardingClient | null>(null);
 
@@ -1067,13 +1071,19 @@ export const ClientsList: React.FC = () => {
                               {fullName.charAt(0)}
                             </div>
                             <div>
-                              <span className="text-xs font-bold text-slate-900 dark:text-zinc-100 block">
+                              <button type="button" onClick={() => openClient(client.id)} title="See all details and the WhatsApp chat"
+                                className="text-xs font-bold text-slate-900 dark:text-zinc-100 block text-left cursor-pointer hover:text-blue-600 dark:hover:text-blue-400 hover:underline">
                                 {fullName}
-                              </span>
+                              </button>
                               <span className="text-[11px] text-muted-foreground flex items-center gap-1 font-medium">
                                 <Mail className="w-3 h-3 text-slate-400" />
                                 {client.email}
                               </span>
+                              {client.lastReply && (
+                                <button type="button" onClick={() => openClient(client.id)} className="mt-1 cursor-pointer" title="Reply to the expiry alert. Click to read it.">
+                                  <ReplyBadge kind={client.lastReply.kind} promisedDate={client.lastReply.promisedDate} />
+                                </button>
+                              )}
                             </div>
                           </div>
                         </td>
@@ -1908,6 +1918,21 @@ export const ClientsList: React.FC = () => {
           onClose={() => setActiveDocsClient(null)}
         />
       )}
+
+      {(() => {
+        const c = onboardedData?.users?.find((u: ClientUser) => u.id === params.get('client'));
+        return c && (
+          <ClientDetailsModal
+            key={c.id}
+            client={c}
+            name={clientDisplayName(c)}
+            tasks={onboardedData?.taskBalances?.[c.id]}
+            onEditRemark={() => handleStartEdit(c)}
+            onEditFacebook={() => setFacebookClient({ id: c.id, name: clientDisplayName(c), details: c.facebookDetails || '' })}
+            onClose={() => openClient(null)}
+          />
+        );
+      })()}
 
       {facebookClient && (
         <FacebookDetailsModal

@@ -32,6 +32,24 @@ export interface ClientDocument {
   updatedAt: string;
 }
 
+/** What a client answered to their expiry alert, sorted by the server */
+export type ClientReplyKind = 'will_pay' | 'paid' | 'call' | 'stop' | 'question' | 'other' | 'media';
+
+/** One bubble of the expiry alert chat: our alert, or the client's reply */
+export interface ClientChatMessage {
+  id: string;
+  from: 'us' | 'client';
+  at: string;
+  text: string | null;
+  footer?: string;
+  button?: string;
+  error?: string | null;
+  mediaType?: 'voice' | 'image' | 'document' | null;
+  mediaUrl?: string | null;
+  kind?: ClientReplyKind | null;
+  promisedDate?: string | null;
+}
+
 export interface ClientUser {
   id: string;
   email: string;
@@ -52,6 +70,8 @@ export interface ClientUser {
   lowBalanceAlert?: boolean;
   // When the client's own payment is next due (YYYY-MM-DD); null = their WhatsApp follows the panel expiry
   paymentDueDate?: string | null;
+  // Newest reply to an expiry alert in the last 14 days
+  lastReply?: { kind: ClientReplyKind | null; promisedDate: string | null; at: string } | null;
   crm_api_key?: string;
   comment?: string;
   commentAuthor?: string | null;
@@ -269,6 +289,8 @@ export const clientsApi = {
   setTaskAlert: async (clientId: string, on: boolean, name: string) =>
     (await apiClient.put<{ success: boolean; on: boolean }>(`/clients/${clientId}/task-alert`, { on, name })).data,
 
+  getChat: async (clientId: string) =>
+    (await apiClient.get<{ success: boolean; messages: ClientChatMessage[] }>(`/clients/${clientId}/chat`)).data.messages,
   setPaymentDate: async (clientId: string, date: string | null, name: string) =>
     (await apiClient.put<{ success: boolean; paymentDueDate: string | null }>(`/clients/${clientId}/payment-date`, { date, name })).data,
   setLowBalanceAlert: async (clientId: string, on: boolean, name: string) =>

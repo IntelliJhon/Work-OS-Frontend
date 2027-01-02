@@ -297,6 +297,7 @@ export const DashboardLayout: React.FC = () => {
                    (parsed?.projectId ? projectsList.find(p => p.id === parsed.projectId) : null);
       if (proj) return `/projects/${proj.id}/gates`;
     }
+    if (type === 'client_reply') return `/onboarded-clients?client=${parsed?.clientId ?? ''}`;
     if (type === 'leave') {
       return alert.type === 'leave_request' ? '/leave?tab=approvals' : '/leave';
     }
